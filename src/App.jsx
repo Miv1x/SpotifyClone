@@ -81,7 +81,6 @@ const LANGUAGES = {
   ar: { name: 'العربية', home: 'الرئيسية', search: 'بحث', library: 'المكتبة', settings: 'الإعدادات', jam: 'Jam', goodMorning: 'صباح الخير', goodAfternoon: 'مساء الخير', goodEvening: 'مساء الخير', goodNight: 'تصبح على خير' },
   hi: { name: 'हिन्दी', home: 'होम', search: 'खोज', library: 'लाइब्रेरी', settings: 'सेटिंग्स', jam: 'Jam', goodMorning: 'सुप्रभात', goodAfternoon: 'नमस्ते', goodEvening: 'शुभ संध्या', goodNight: 'शुभ रात्रि' },
 }
-const t = (key) => (LANGUAGES[language] || LANGUAGES.en)[key] || key
 
 const fmt = (s) => {
   if (!s || isNaN(s)) return '0:00'
