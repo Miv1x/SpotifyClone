@@ -300,6 +300,13 @@ function AppContent() {
     }
   }, [showGreeting])
 
+  // ---------- Set refs for cross-referenced callbacks ----------
+  useEffect(() => {
+    playTrackRef.current = playTrack
+    startOnlineJamRef.current = startOnlineJam
+    joinOnlineJamRef.current = joinOnlineJam
+  }, [])
+
   // ---------- Nav auto-hide ----------
   useEffect(() => {
     resetNavTimer()
@@ -409,7 +416,6 @@ function AppContent() {
       audio.src = t.uri; setupEq(); audio.play().catch(() => {}); setPlaying(true)
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album })
     } else { setPlaying(true) }
-    playTrackRef.current = playTrack
     const sync = jamSyncRef.current
     if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') {
       sync.syncChangeTrack(t.id)
@@ -788,11 +794,14 @@ function AppContent() {
       flash('PeerJS not loaded. Check internet connection.')
       return
     }
-    const peer = new window.Peer('jam-' + code + '-' + Math.random().toString(36).substring(2, 6))
+    // Host uses a fixed peer ID based on the jam code
+    const peerId = 'jam-host-' + code
+    const peer = new window.Peer(peerId)
     peerRef.current = peer
 
     peer.on('open', (id) => {
-      flash('Online jam ready. Share code: ' + code)
+      flash('Online jam ready! Share code: ' + code)
+      setJamConnected(true)
     })
 
     peer.on('connection', (conn) => {
@@ -802,14 +811,28 @@ function AppContent() {
       })
       conn.on('close', () => {
         connectionsRef.current = connectionsRef.current.filter(c => c !== conn)
+        if (connectionsRef.current.length === 0) setJamConnected(false)
+      })
+      conn.on('open', () => {
+        flash('Peer connected!')
       })
     })
 
     peer.on('error', (err) => {
-      flash('Peer error: ' + err.type)
+      if (err.type === 'unavailable-id') {
+        const peer2 = new window.Peer()
+        peerRef.current = peer2
+        peer2.on('open', () => {
+          const conn = peer2.connect('jam-host-' + code)
+          connectionsRef.current.push(conn)
+          conn.on('open', () => { setJamConnected(true); flash('Connected as co-host') })
+          conn.on('data', (data) => handleOnlineJamMessage(data))
+        })
+      } else {
+        flash('Peer error: ' + err.type)
+      }
     })
   }, [flash])
-  startOnlineJamRef.current = startOnlineJam
 
   const joinOnlineJam = useCallback((code) => {
     if (!window.Peer) {
@@ -819,8 +842,9 @@ function AppContent() {
     const peer = new window.Peer()
     peerRef.current = peer
 
-    peer.on('open', () => {
-      const conn = peer.connect('jam-' + code)
+    peer.on('open', (id) => {
+      // Connect to the host's peer ID
+      const conn = peer.connect('jam-host-' + code)
       connectionsRef.current.push(conn)
       conn.on('open', () => {
         setJamConnected(true)
@@ -833,13 +857,15 @@ function AppContent() {
         setJamConnected(false)
         flash('Disconnected from jam')
       })
+      conn.on('error', (err) => {
+        flash('Connection error: ' + err)
+      })
     })
 
     peer.on('error', (err) => {
-      flash('Connection failed: ' + err.type)
+      flash('Peer error: ' + err.type)
     })
   }, [flash])
-  joinOnlineJamRef.current = joinOnlineJam
 
   const handleOnlineJamMessage = useCallback((data) => {
     const audio = audioRef.current
@@ -1044,7 +1070,7 @@ function AppContent() {
             <div className="lobby-code">{jamCode}</div>
             <div className="lobby-status">
               <span className={`status-dot ${jamConnected ? 'connected' : 'waiting'}`} />
-              {jamConnected ? 'Synced' : 'Waiting for peers…'}
+              {jamConnected ? 'Connected & Synced' : (jamType === 'offline' ? 'Waiting for nearby devices…' : 'Waiting for peer to join…')}
               {jamSyncRef.current && <span className="sync-badge">Live sync</span>}
             </div>
           </div>
