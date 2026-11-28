@@ -15,6 +15,10 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 @CapacitorPlugin(name = "AppUpdater")
 public class AppUpdaterPlugin extends Plugin {
@@ -31,7 +35,6 @@ public class AppUpdaterPlugin extends Plugin {
 
         // Check if we can install packages
         if (!context.getPackageManager().canRequestPackageInstalls()) {
-            // Open settings to allow install from unknown sources
             Intent settingsIntent = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
             settingsIntent.setData(Uri.parse("package:" + context.getPackageName()));
             settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -40,50 +43,63 @@ public class AppUpdaterPlugin extends Plugin {
             return;
         }
 
-        try {
-            // Download the APK
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
-            request.setTitle("SpotifyClone Update");
-            request.setDescription("Downloading update...");
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "SpotifyClone-update.apk");
+        // Download in background thread
+        new Thread(() -> {
+            try {
+                File apkFile = new File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "SpotifyClone-update.apk");
+                if (apkFile.exists()) apkFile.delete();
 
-            DownloadManager dm = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
-            long downloadId = dm.enqueue(request);
+                URL downloadUrl = new URL(url);
+                HttpURLConnection conn = (HttpURLConnection) downloadUrl.openConnection();
+                conn.setRequestMethod("GET");
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setInstanceFollowRedirects(true);
+                conn.connect();
 
-            // Return immediately — download happens in background
-            JSObject result = new JSObject();
-            result.put("status", "downloading");
-            result.put("downloadId", downloadId);
-            call.resolve(result);
-        } catch (Exception e) {
-            call.reject("Download failed: " + e.getMessage());
-        }
-    }
+                int responseCode = conn.getResponseCode();
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    call.reject("Download failed: HTTP " + responseCode);
+                    return;
+                }
 
-    @PluginMethod
-    public void installApk(PluginCall call) {
-        String path = call.getString("path");
-        if (path == null) {
-            call.reject("Path is required");
-            return;
-        }
-        Context context = getContext();
-        File apkFile = new File(path);
-        if (!apkFile.exists()) {
-            call.reject("APK file not found");
-            return;
-        }
+                InputStream in = conn.getInputStream();
+                FileOutputStream out = new FileOutputStream(apkFile);
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                long totalBytes = conn.getContentLength();
+                long downloadedBytes = 0;
 
-        Uri apkUri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", apkFile);
-        Intent installIntent = new Intent(Intent.ACTION_VIEW);
-        installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
-        installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        context.startActivity(installIntent);
+                while ((bytesRead = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, bytesRead);
+                    downloadedBytes += bytesRead;
+                    // Send progress (optional)
+                }
+                out.close();
+                in.close();
+                conn.disconnect();
 
-        JSObject result = new JSObject();
-        result.put("status", "installing");
-        call.resolve(result);
+                if (apkFile.length() < 1000) {
+                    call.reject("Downloaded file is too small, likely an error page");
+                    return;
+                }
+
+                // Install the APK
+                Uri apkUri = FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", apkFile);
+                Intent installIntent = new Intent(Intent.ACTION_VIEW);
+                installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+                installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                installIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                context.startActivity(installIntent);
+
+                JSObject result = new JSObject();
+                result.put("status", "installing");
+                result.put("path", apkFile.getAbsolutePath());
+                call.resolve(result);
+
+            } catch (Exception e) {
+                call.reject("Download failed: " + e.getMessage());
+            }
+        }).start();
     }
 }

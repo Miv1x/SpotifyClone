@@ -265,11 +265,19 @@ function AppContent() {
   const doUpdate = useCallback(async () => {
     if (!updateInfo) return
     setDownloadingUpdate(true)
+    flash('Downloading update in background…')
     try {
-      await downloadAndInstall(updateInfo.downloadUrl)
-      flash('Downloading update… check notifications')
-    } catch (e) { flash('Update failed') }
-    finally { setDownloadingUpdate(false) }
+      const result = await downloadAndInstall(updateInfo.downloadUrl)
+      if (result?.status === 'installing') {
+        flash('Download complete! Installing…')
+      } else if (result?.status === 'opened') {
+        flash('Opened download link')
+      }
+    } catch (e) {
+      flash('Update failed: ' + (e?.message || 'unknown error'))
+    } finally {
+      setDownloadingUpdate(false)
+    }
   }, [updateInfo, flash])
 
   // ---------- Audio ----------
