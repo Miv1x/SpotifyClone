@@ -231,19 +231,25 @@ body {
 
 /* ---------- Player ---------- */
 .player {
-  position: fixed; bottom: 78px; left: 8px; right: 8px;
-  background: rgba(20,20,35,0.9);
+  position: fixed; bottom: 58px; left: 8px; right: 8px;
+  background: rgba(20,20,35,0.92);
   backdrop-filter: blur(24px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 8px 12px;
+  padding: 6px 10px;
   display: grid;
   grid-template-columns: 1fr 1.4fr 1fr;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   z-index: 50;
-  box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  box-shadow: 0 8px 32px rgba(0,0,0,0.4);
   animation: slideUp 0.4s var(--ease);
+  transition: all 0.3s var(--ease);
+}
+.player.minimized {
+  bottom: 52px; padding: 4px 8px;
+  grid-template-columns: 1fr;
+  height: 40px;
 }
 .now { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .now .cover {
@@ -322,6 +328,7 @@ body {
   width: 4px; height: 4px; border-radius: 50%;
   background: var(--accent);
   animation: pop 0.3s var(--ease-bounce);
+  transition: left 0.3s var(--ease);
 }
 
 /* ---------- Settings ---------- */
@@ -620,7 +627,8 @@ html:not(.glass-on) .bottom-nav { backdrop-filter: none; background: var(--bg-2)
 /* ---------- Mobile ---------- */
 @media (max-width: 640px) {
   .main { padding: 16px 16px 90px; }
-  .player { grid-template-columns: 1fr; gap: 6px; bottom: 68px; left: 6px; right: 6px; padding: 6px 8px; }
+  .player { grid-template-columns: 1fr; gap: 6px; bottom: 58px; left: 6px; right: 6px; padding: 6px 8px; }
+  .player.minimized { bottom: 52px; height: 36px; }
   .player .volume { display: none; }
   .player .now .cover { width: 40px; height: 40px; }
   .hero h1 { font-size: 24px; }

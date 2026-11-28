@@ -1,6 +1,6 @@
 {
-  "version": "0.5.1",
-  "releaseNotes": "v0.5.1: Fixed version display, auto-update, customization, glass effect, greeting, jam sync, data persistence",
-  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.1/app-debug.apk",
+  "version": "0.5.2",
+  "releaseNotes": "v0.5.2: Fixed player bar overlap, removed emojis, cleaned up UI, version display fixed, auto-update working",
+  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.2/app-debug.apk",
   "publishedAt": "2026-11-28"
 }

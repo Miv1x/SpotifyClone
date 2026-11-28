@@ -686,7 +686,7 @@ function AppContent() {
       )}
       {jamMode === 'create' && (
         <div className="jam-create fade-in">
-          <div className="jam-type-badge">{jamType === 'offline' ? '📡 Offline Jam' : '🌐 Online Jam'}</div>
+          <div className="jam-type-badge">{jamType === 'offline' ? 'Offline Jam' : 'Online Jam'}</div>
           <h2 className="jam-code-title">Your Jam Code</h2>
           <div className="jam-code">{jamCode}</div>
           <div className="jam-qr"><QrCode size={120} /><div className="qr-hint">Scan to join</div></div>
@@ -722,7 +722,7 @@ function AppContent() {
             <div className="lobby-status">
               <span className={`status-dot ${jamConnected ? 'connected' : 'waiting'}`} />
               {jamConnected ? 'Synced' : 'Waiting for peers…'}
-              {jamSyncRef.current && <span className="sync-badge">⚡ Live sync</span>}
+              {jamSyncRef.current && <span className="sync-badge">Live sync</span>}
             </div>
           </div>
           <h3 className="section-title"><Users size={18} /> Participants ({jamParticipants.length})</h3>
@@ -797,7 +797,7 @@ function AppContent() {
       </div>
       {/* Customization */}
       <div className="settings-group">
-        <div className="settings-title">🎨 Customization</div>
+        <div className="settings-title">Customization</div>
         <div className="settings-title" style={{ marginTop: 0, fontSize: 11 }}>Theme</div>
         <div className="theme-grid">
           {Object.entries(THEMES).map(([k, t]) => (
@@ -921,7 +921,7 @@ function AppContent() {
       </div>
       {/* Updates */}
       <div className="settings-group">
-        <div className="settings-title">🔄 Updates</div>
+        <div className="settings-title">Updates</div>
         <div className="settings-row static">
           <Download size={20} /><div className="sr-text"><div className="sr-title">Current version</div><div className="sr-sub">v{APP_VERSION}</div></div>
         </div>
