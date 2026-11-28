@@ -629,6 +629,11 @@ body {
 html:not(.glass-on) .player { backdrop-filter: none; background: var(--bg-3); }
 html:not(.glass-on) .bottom-nav { backdrop-filter: none; background: var(--bg-2); }
 
+/* ---------- Debug panel ---------- */
+.debug-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; margin-bottom: 8px; font-family: monospace; font-size: 12px; }
+.debug-info { padding: 4px 0; color: var(--text-2); border-bottom: 1px solid var(--border); }
+.debug-info:last-child { border-bottom: none; }
+
 /* ---------- Mobile ---------- */
 @media (max-width: 640px) {
   .main { padding: 16px 16px 90px; }

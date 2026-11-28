@@ -69,6 +69,20 @@ const FALLBACK_TRACKS = []
 
 const GENRES = ['All', 'Pop', 'Hip-Hop', 'Rock', 'Electronic', 'Jazz', 'Classical', 'R&B', 'Latin']
 
+const LANGUAGES = {
+  en: { name: 'English', home: 'Home', search: 'Search', library: 'Library', settings: 'Settings', jam: 'Jam', goodMorning: 'Good morning', goodAfternoon: 'Good afternoon', goodEvening: 'Good evening', goodNight: 'Good night' },
+  es: { name: 'Español', home: 'Inicio', search: 'Buscar', library: 'Biblioteca', settings: 'Ajustes', jam: 'Jam', goodMorning: 'Buenos días', goodAfternoon: 'Buenas tardes', goodEvening: 'Buenas noches', goodNight: 'Buenas noches' },
+  fr: { name: 'Français', home: 'Accueil', search: 'Rechercher', library: 'Bibliothèque', settings: 'Paramètres', jam: 'Jam', goodMorning: 'Bonjour', goodAfternoon: 'Bon après-midi', goodEvening: 'Bonsoir', goodNight: 'Bonne nuit' },
+  de: { name: 'Deutsch', home: 'Start', search: 'Suchen', library: 'Bibliothek', settings: 'Einstellungen', jam: 'Jam', goodMorning: 'Guten Morgen', goodAfternoon: 'Guten Tag', goodEvening: 'Guten Abend', goodNight: 'Gute Nacht' },
+  ja: { name: '日本語', home: 'ホーム', search: '検索', library: 'ライブラリ', settings: '設定', jam: 'Jam', goodMorning: 'おはよう', goodAfternoon: 'こんにちは', goodEvening: 'こんばんは', goodNight: 'おやすみ' },
+  ko: { name: '한국어', home: '홈', search: '검색', library: '라이브러리', settings: '설정', jam: 'Jam', goodMorning: '좋은 아침', goodAfternoon: '좋은 오후', goodEvening: '좋은 저녁', goodNight: '좋은 밤' },
+  zh: { name: '中文', home: '首页', search: '搜索', library: '音乐库', settings: '设置', jam: 'Jam', goodMorning: '早上好', goodAfternoon: '下午好', goodEvening: '晚上好', goodNight: '晚安' },
+  ru: { name: 'Русский', home: 'Главная', search: 'Поиск', library: 'Библиотека', settings: 'Настройки', jam: 'Jam', goodMorning: 'Доброе утро', goodAfternoon: 'Добрый день', goodEvening: 'Добрый вечер', goodNight: 'Спокойной ночи' },
+  ar: { name: 'العربية', home: 'الرئيسية', search: 'بحث', library: 'المكتبة', settings: 'الإعدادات', jam: 'Jam', goodMorning: 'صباح الخير', goodAfternoon: 'مساء الخير', goodEvening: 'مساء الخير', goodNight: 'تصبح على خير' },
+  hi: { name: 'हिन्दी', home: 'होम', search: 'खोज', library: 'लाइब्रेरी', settings: 'सेटिंग्स', jam: 'Jam', goodMorning: 'सुप्रभात', goodAfternoon: 'नमस्ते', goodEvening: 'शुभ संध्या', goodNight: 'शुभ रात्रि' },
+}
+const t = (key) => (LANGUAGES[language] || LANGUAGES.en)[key] || key
+
 const fmt = (s) => {
   if (!s || isNaN(s)) return '0:00'
   const m = Math.floor(s / 60); const sec = Math.floor(s % 60)
@@ -107,6 +121,13 @@ function AppContent() {
   const [navSize, setNavSize] = useState(() => localStorage.getItem('navSize') || 'medium')
   const [glassEffect, setGlassEffect] = useState(() => localStorage.getItem('glass') !== 'false')
   const [playerMinimized, setPlayerMinimized] = useState(false)
+  const [bgType, setBgType] = useState(() => localStorage.getItem('bgType') || 'default')
+  const [bgColor, setBgColor] = useState(() => localStorage.getItem('bgColor') || '')
+  const [bgImage, setBgImage] = useState(() => localStorage.getItem('bgImage') || '')
+  const [language, setLanguage] = useState(() => localStorage.getItem('language') || 'en')
+  const [animEnabled, setAnimEnabled] = useState(() => localStorage.getItem('anim') !== 'false')
+  const [versionClicks, setVersionClicks] = useState(0)
+  const [showDebug, setShowDebug] = useState(false)
 
   // ---------- Profile ----------
   const [profile, setProfile] = useState(() => {
@@ -179,6 +200,40 @@ function AppContent() {
     idbSet('tracks', tracks).catch(() => {})
   }, [tracks])
 
+  // ---------- Save playback position on close ----------
+  useEffect(() => {
+    const savePosition = () => {
+      if (current) {
+        safeSetItem('lastTrack', current.id)
+        safeSetItem('lastPosition', String(progress))
+      }
+    }
+    window.addEventListener('beforeunload', savePosition)
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) savePosition()
+    })
+    return () => {
+      window.removeEventListener('beforeunload', savePosition)
+    }
+  }, [current, progress])
+
+  // ---------- Restore playback position on load ----------
+  useEffect(() => {
+    const lastTrackId = safeGetItem('lastTrack')
+    const lastPos = parseFloat(safeGetItem('lastPosition', '0'))
+    if (lastTrackId && tracks.length > 0) {
+      const t = tracks.find(x => x.id === lastTrackId)
+      if (t) {
+        setCurrent(t)
+        setProgress(lastPos)
+        if (audioRef.current && t.uri) {
+          audioRef.current.src = t.uri
+          audioRef.current.currentTime = lastPos
+        }
+      }
+    }
+  }, [tracks])
+
   // ---------- Apply theme ----------
   useEffect(() => {
     const r = document.documentElement.style
@@ -195,8 +250,28 @@ function AppContent() {
     localStorage.setItem('customAccent', customAccent); localStorage.setItem('font', fontKey)
     localStorage.setItem('fontSize', fontSize); localStorage.setItem('navStyle', navStyle)
     localStorage.setItem('navSize', navSize); localStorage.setItem('glass', glassEffect)
+    localStorage.setItem('bgType', bgType); localStorage.setItem('bgColor', bgColor)
+    localStorage.setItem('bgImage', bgImage); localStorage.setItem('language', language)
+    localStorage.setItem('anim', animEnabled)
     document.documentElement.classList.toggle('glass-on', glassEffect)
-  }, [themeKey, accentKey, customAccent, fontKey, fontSize, navStyle, navSize, glassEffect, theme, accent, font])
+    document.documentElement.classList.toggle('anim-on', animEnabled)
+    // Apply background
+    const app = document.querySelector('.app')
+    if (app) {
+      if (bgType === 'solid' && bgColor) {
+        app.style.background = bgColor
+      } else if (bgType === 'iridescent') {
+        app.style.background = 'linear-gradient(135deg, #ff006e, #8338ec, #3a86ff, #06d6a0, #ffbe0b)'
+        app.style.backgroundSize = '400% 400%'
+        app.style.animation = 'gradientShift 8s ease infinite'
+      } else if (bgType === 'image' && bgImage) {
+        app.style.background = `url(${bgImage}) center/cover no-repeat`
+      } else {
+        app.style.background = ''
+        app.style.animation = ''
+      }
+    }
+  }, [themeKey, accentKey, customAccent, fontKey, fontSize, navStyle, navSize, glassEffect, bgType, bgColor, bgImage, language, animEnabled, theme, accent, font])
 
   useEffect(() => {
     if (font.url && !document.getElementById('font-' + fontKey)) {
@@ -1104,6 +1179,55 @@ function AppContent() {
         <button className="settings-row" onClick={() => setGlassEffect(g => !g)}>
           <Sliders size={20} /><div className="sr-text"><div className="sr-title">Glassmorphism</div><div className="sr-sub">{glassEffect ? 'On — frosted glass UI' : 'Off — solid backgrounds'}</div></div><div className="toggle">{glassEffect ? 'On' : 'Off'}</div>
         </button>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Background</div>
+        <div className="font-row">
+          {[
+            { key: 'default', label: 'Default' },
+            { key: 'solid', label: 'Solid color' },
+            { key: 'iridescent', label: 'Iridescent' },
+            { key: 'image', label: 'Custom image' },
+          ].map(({ key, label }) => (
+            <button key={key} className={`font-chip ${bgType === key ? 'active' : ''}`}
+              onClick={() => setBgType(key)}>{label}</button>
+          ))}
+        </div>
+        {bgType === 'solid' && (
+          <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 12 }}>
+            <input type="color" value={bgColor || '#0a0a12'} onChange={e => setBgColor(e.target.value)}
+              style={{ width: 40, height: 40, border: 'none', borderRadius: 8, cursor: 'pointer' }} />
+            <span style={{ fontSize: 12, color: 'var(--text-2)' }}>Pick a background color</span>
+          </div>
+        )}
+        {bgType === 'image' && (
+          <div style={{ marginTop: 8 }}>
+            <button className="settings-row" onClick={() => {
+              const input = document.createElement('input')
+              input.type = 'file'; input.accept = 'image/*'
+              input.onchange = (e) => {
+                const file = e.target.files?.[0]
+                if (!file) return
+                const reader = new FileReader()
+                reader.onload = () => setBgImage(reader.result)
+                reader.readAsDataURL(file)
+              }
+              input.click()
+            }}>
+              <Upload size={20} /><div className="sr-text"><div className="sr-title">Choose image</div><div className="sr-sub">Set a custom background image</div></div><ChevronRight size={18} />
+            </button>
+            {bgImage && <button className="settings-row danger" onClick={() => setBgImage('')}><Trash2 size={20} /><div className="sr-text"><div className="sr-title">Remove image</div></div></button>}
+          </div>
+        )}
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Animations</div>
+        <button className="settings-row" onClick={() => setAnimEnabled(a => !a)}>
+          <Sliders size={20} /><div className="sr-text"><div className="sr-title">Animations</div><div className="sr-sub">{animEnabled ? 'On — smooth transitions' : 'Off — reduced motion'}</div></div><div className="toggle">{animEnabled ? 'On' : 'Off'}</div>
+        </button>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Language</div>
+        <select value={language} onChange={e => setLanguage(e.target.value)}
+          style={{ width: '100%', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px', fontSize: 14 }}>
+          {Object.entries(LANGUAGES).map(([k, v]) => (
+            <option key={k} value={k}>{v.name}</option>
+          ))}
+        </select>
       </div>
       {/* (Theme/Accent/Font moved to Customization section above) */}
       {/* Equalizer */}
@@ -1188,9 +1312,39 @@ function AppContent() {
       {/* About */}
       <div className="settings-group">
         <div className="settings-title">About</div>
-        <div className="settings-row static">
-          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v{APP_VERSION}</div><div className="sr-sub">Free music app · All premium features unlocked · No subscription · No cloud</div></div>
+        <div className="settings-row static" onClick={() => {
+          setVersionClicks(c => {
+            const n = c + 1
+            if (n >= 7) { setShowDebug(true); flash('Debug mode unlocked!') }
+            return n
+          })
+        }} style={{ cursor: 'pointer' }}>
+          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v{APP_VERSION}</div><div className="sr-sub">Tap 7 times for debug menu · Free music app · No subscription</div></div>
         </div>
+        {showDebug && (
+          <div className="debug-panel fade-in">
+            <div className="settings-title">🐛 Debug Menu</div>
+            <div className="debug-info">Version: {APP_VERSION}</div>
+            <div className="debug-info">Theme: {themeKey}</div>
+            <div className="debug-info">Accent: {accentKey} {customAccent}</div>
+            <div className="debug-info">Font: {fontKey} ({fontSize})</div>
+            <div className="debug-info">Tracks: {tracks.length}</div>
+            <div className="debug-info">Liked: {liked.size}</div>
+            <div className="debug-info">Offline: {offlineSongs.length}</div>
+            <div className="debug-info">Jam: {jamMode || 'none'} ({jamRole})</div>
+            <div className="debug-info">Nav style: {navStyle} ({navSize})</div>
+            <div className="debug-info">Glass: {glassEffect ? 'on' : 'off'}</div>
+            <div className="debug-info">BG: {bgType}</div>
+            <div className="debug-info">Lang: {language}</div>
+            <div className="debug-info">Anim: {animEnabled ? 'on' : 'off'}</div>
+            <button className="settings-row danger" onClick={() => { localStorage.clear(); indexedDB.deleteDatabase('SpotifyCloneDB'); flash('All data cleared'); setShowDebug(false) }}>
+              <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Clear all data</div><div className="sr-sub">Reset everything (debug)</div></div>
+            </button>
+            <button className="settings-row" onClick={() => setShowDebug(false)}>
+              <X size={20} /><div className="sr-text"><div className="sr-title">Close debug menu</div></div>
+            </button>
+          </div>
+        )}
         <div className="settings-row static">
           <Zap size={20} /><div className="sr-text"><div className="sr-title">Offline songs: {offlineSongs.length}</div><div className="sr-sub">Stored on device via Filesystem API</div></div>
         </div>
