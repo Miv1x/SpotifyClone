@@ -43,7 +43,10 @@ public class MusicScannerPlugin extends Plugin {
 
     @PermissionCallback
     private void permissionCallback(PluginCall call) {
-        if (getPermissionState(call.getString("permissionAlias", "audio")) == com.getcapacitor.PluginCall.PermissionState.GRANTED) {
+        if (ContextCompat.checkSelfPermission(getContext(),
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                    ? Manifest.permission.READ_MEDIA_AUDIO
+                    : Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
             doScan(call);
         } else {
             call.reject("Permission denied");
