@@ -386,6 +386,49 @@ body {
 }
 .qp-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; font-weight: 600; }
 
+/* ---------- Theme grid ---------- */
+.theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.theme-chip {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 12px 10px;
+  cursor: pointer; color: var(--text); font-size: 12px; font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  transition: all 0.2s var(--ease);
+}
+.theme-chip:hover { transform: translateY(-2px); border-color: var(--accent); }
+.theme-chip.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-glow); }
+.theme-dot { width: 24px; height: 24px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.2); }
+
+/* ---------- Accent dots ---------- */
+.accent-row { display: flex; gap: 12px; flex-wrap: wrap; padding: 4px 0; }
+.accent-dot {
+  width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer;
+  transition: transform 0.2s var(--ease-bounce);
+}
+.accent-dot:hover { transform: scale(1.15); }
+.accent-dot.active { transform: scale(1.1); }
+
+/* ---------- Font chips ---------- */
+.font-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.font-chip {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 8px 14px;
+  cursor: pointer; color: var(--text); font-weight: 500;
+  transition: all 0.2s var(--ease);
+}
+.font-chip:hover { border-color: var(--accent); }
+.font-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+/* ---------- Spinner ---------- */
+.spinner {
+  width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3);
+  border-top-color: #fff; border-radius: 50%;
+  animation: spin 0.7s linear infinite; display: inline-block;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.eq-hint { font-size: 11px; color: var(--text-3); margin-top: 8px; }
+
 /* ---------- Mobile ---------- */
 @media (max-width: 640px) {
   .main { padding: 16px 16px 90px; }
