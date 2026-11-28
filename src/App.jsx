@@ -98,8 +98,11 @@ function AppContent() {
   // ---------- Theme / customization ----------
   const [themeKey, setThemeKey] = useState(() => localStorage.getItem('theme') || 'dark')
   const [accentKey, setAccentKey] = useState(() => localStorage.getItem('accent') || 'violet')
+  const [customAccent, setCustomAccent] = useState(() => localStorage.getItem('customAccent') || '')
   const [fontKey, setFontKey] = useState(() => localStorage.getItem('font') || 'inter')
   const [fontSize, setFontSize] = useState(() => localStorage.getItem('fontSize') || 'medium')
+  const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'default')
+  const [navSize, setNavSize] = useState(() => localStorage.getItem('navSize') || 'medium')
 
   // ---------- Profile ----------
   const [profile, setProfile] = useState(() => {
@@ -162,7 +165,7 @@ function AppContent() {
   const mainRef = useRef(null)
 
   const theme = THEMES[themeKey] || THEMES.dark
-  const accent = ACCENTS[accentKey] || ACCENTS.violet
+  const accent = customAccent ? { name: 'Custom', color: customAccent, glow: customAccent + '66' } : (ACCENTS[accentKey] || ACCENTS.violet)
   const font = FONTS[fontKey] || FONTS.inter
 
   // ---------- Apply theme ----------
@@ -178,8 +181,10 @@ function AppContent() {
     r.setProperty('--font-size-base', FONT_SIZES[fontSize] + 'px')
     document.body.style.fontFamily = font.family
     localStorage.setItem('theme', themeKey); localStorage.setItem('accent', accentKey)
-    localStorage.setItem('font', fontKey); localStorage.setItem('fontSize', fontSize)
-  }, [themeKey, accentKey, fontKey, fontSize, theme, accent, font])
+    localStorage.setItem('customAccent', customAccent); localStorage.setItem('font', fontKey)
+    localStorage.setItem('fontSize', fontSize); localStorage.setItem('navStyle', navStyle)
+    localStorage.setItem('navSize', navSize)
+  }, [themeKey, accentKey, customAccent, fontKey, fontSize, navStyle, navSize, theme, accent, font])
 
   useEffect(() => {
     if (font.url && !document.getElementById('font-' + fontKey)) {
@@ -746,9 +751,10 @@ function AppContent() {
           <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Reset library</div><div className="sr-sub">Clear all scanned songs</div></div>
         </button>
       </div>
-      {/* Themes */}
+      {/* Customization */}
       <div className="settings-group">
-        <div className="settings-title">Theme</div>
+        <div className="settings-title">🎨 Customization</div>
+        <div className="settings-title" style={{ marginTop: 0, fontSize: 11 }}>Theme</div>
         <div className="theme-grid">
           {Object.entries(THEMES).map(([k, t]) => (
             <button key={k} className={`theme-chip ${themeKey === k ? 'active' : ''}`}
@@ -758,35 +764,54 @@ function AppContent() {
             </button>
           ))}
         </div>
-      </div>
-      {/* Accent */}
-      <div className="settings-group">
-        <div className="settings-title">Accent color</div>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Accent color</div>
         <div className="accent-row">
           {Object.entries(ACCENTS).map(([k, a]) => (
-            <button key={k} className={`accent-dot ${accentKey === k ? 'active' : ''}`}
-              style={{ background: a.color, boxShadow: accentKey === k ? `0 0 0 3px ${a.glow}` : 'none' }}
-              onClick={() => setAccentKey(k)} title={a.name} />
+            <button key={k} className={`accent-dot ${accentKey === k && !customAccent ? 'active' : ''}`}
+              style={{ background: a.color, boxShadow: accentKey === k && !customAccent ? `0 0 0 3px ${a.glow}` : 'none' }}
+              onClick={() => { setAccentKey(k); setCustomAccent('') }} title={a.name} />
           ))}
+          <div className="custom-color-picker">
+            <input type="color" value={customAccent || accent.color}
+              onChange={e => { setCustomAccent(e.target.value); setAccentKey('') }}
+              title="Custom RGB color" />
+            <span className="cc-label">Custom</span>
+          </div>
         </div>
-      </div>
-      {/* Font */}
-      <div className="settings-group">
-        <div className="settings-title">Font</div>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Font family</div>
         <div className="font-row">
           {Object.entries(FONTS).map(([k, f]) => (
             <button key={k} className={`font-chip ${fontKey === k ? 'active' : ''}`}
               style={{ fontFamily: f.family }} onClick={() => setFontKey(k)}>{f.name}</button>
           ))}
         </div>
-        <div className="settings-title" style={{ marginTop: 12 }}>Font size</div>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Font size</div>
         <div className="font-row">
           {Object.entries(FONT_SIZES).map(([k, v]) => (
             <button key={k} className={`font-chip ${fontSize === k ? 'active' : ''}`}
               onClick={() => setFontSize(k)} style={{ fontSize: v - 2 }}>{k}</button>
           ))}
         </div>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Navigation bar style</div>
+        <div className="font-row">
+          {[
+            { key: 'default', label: 'Default (full width)' },
+            { key: 'island', label: 'Dynamic Island (floating pill)' },
+            { key: 'compact', label: 'Compact (small icons)' },
+          ].map(({ key, label }) => (
+            <button key={key} className={`font-chip ${navStyle === key ? 'active' : ''}`}
+              onClick={() => setNavStyle(key)}>{label}</button>
+          ))}
+        </div>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Navigation bar size</div>
+        <div className="font-row">
+          {['small', 'medium', 'large'].map(s => (
+            <button key={s} className={`font-chip ${navSize === s ? 'active' : ''}`}
+              onClick={() => setNavSize(s)}>{s}</button>
+          ))}
+        </div>
       </div>
+      {/* (Theme/Accent/Font moved to Customization section above) */}
       {/* Equalizer */}
       <div className="settings-group">
         <div className="settings-title">Equalizer</div>
@@ -845,6 +870,26 @@ function AppContent() {
             <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate} style={{ marginLeft: 'auto' }}>{downloadingUpdate ? <span className="spinner" /> : 'Update'}</button>
           </div>
         )}
+      </div>
+      {/* Updates */}
+      <div className="settings-group">
+        <div className="settings-title">🔄 Updates</div>
+        <div className="settings-row static">
+          <Download size={20} /><div className="sr-text"><div className="sr-title">Current version</div><div className="sr-sub">v{APP_VERSION}</div></div>
+        </div>
+        <button className="settings-row" onClick={manualCheckUpdate} disabled={checkingUpdate}>
+          <Zap size={20} /><div className="sr-text"><div className="sr-title">{checkingUpdate ? 'Checking…' : 'Sync for updates'}</div><div className="sr-sub">Checks GitHub releases for new versions</div></div><ChevronRight size={18} />
+        </button>
+        {updateInfo && (
+          <div className="info-card fade-in">
+            <Zap size={18} />
+            <div><div className="ic-title">v{updateInfo.version} available</div><div className="ic-sub">{updateInfo.releaseNotes?.slice(0, 200) || 'New version available'}</div></div>
+            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate} style={{ marginLeft: 'auto' }}>{downloadingUpdate ? <span className="spinner" /> : 'Update'}</button>
+          </div>
+        )}
+        <div className="settings-row static">
+          <Info size={20} /><div className="sr-text"><div className="sr-title">Update history</div><div className="sr-sub">v0.4.0 → current. Previous versions available on GitHub releases.</div></div>
+        </div>
       </div>
       {/* About */}
       <div className="settings-group">
@@ -914,7 +959,7 @@ function AppContent() {
           </div>
         </div>
       </footer>
-      <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'}`}>
+      <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'} style-${navStyle} size-${navSize}`}>
         {[
           { id: 'home', icon: Home, label: 'Home' },
           { id: 'search', icon: Search, label: 'Search' },
