@@ -1,6 +1,7 @@
 # SpotifyClone - Free Music App
 
 A Spotify-like music app with all premium features free: offline playback, local jam, no subscription.
+Repo owner: Miv1x · Contributor: mftxzy
 
 ## Features (planned)
 - Free playback of all songs (no subscription)
@@ -8,6 +9,7 @@ A Spotify-like music app with all premium features free: offline playback, local
 - Local Jam (listen together locally)
 - Music import from Spotify (import playlists)
 - Android APK + PC + iOS
+- In future: Linux and Windows desktop builds
 
 ## Getting started
 
@@ -16,7 +18,6 @@ A Spotify-like music app with all premium features free: offline playback, local
 git clone https://github.com/Miv1x/SpotifyClone.git
 cd SpotifyClone
 ```
-Repo owner: Miv1x (friend). mftxzy is a collaborator.
 
 ### Install dependencies
 ```bash
@@ -33,7 +34,14 @@ npm run dev
 npm run build:android
 ```
 
+## Docs
+- `docs/GIT_WORKFLOW.md` — clone/pull/push/branches
+- `docs/BUILD_ANDROID.md` — Windows Android Studio
+- `docs/BUILD_OMARCHY.md` — Arch/Omarchy (Linux) for Miv1x
+- `docs/BUILD_PC_IOS.md` — PC (Electron) + iOS
+
 ## Project structure
 - `src/` - React app source
 - `android/` - Capacitor Android project
-- `electron/` - Desktop (PC) wrapper
+- `desktop/` - Electron desktop (PC) wrapper
+- `docs/` - build guides
