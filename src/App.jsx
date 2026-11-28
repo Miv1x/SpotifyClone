@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
 import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2 } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
-import { JamSync, createMessageHandler } from './jamSync.js'
+import { JamSync } from './jamSync.js'
+import { APP_VERSION, checkForUpdate, downloadAndInstall } from './updateService.js'
 
 const FALLBACK_TRACKS = [
   { id: 'f1', title: 'Demo Track 1', artist: 'Local Artist', album: 'Demo Album', duration: 180, uri: null },
@@ -103,6 +104,11 @@ export default function App() {
   const [jamConnected, setJamConnected] = useState(false)
   const [copied, setCopied] = useState(false)
 
+  // ---------- Update state ----------
+  const [updateInfo, setUpdateInfo] = useState(null)
+  const [checkingUpdate, setCheckingUpdate] = useState(false)
+  const [downloadingUpdate, setDownloadingUpdate] = useState(false)
+
   // ---------- Nav auto-hide ----------
   const [navVisible, setNavVisible] = useState(true)
   const navTimer = useRef(null)
@@ -149,6 +155,35 @@ export default function App() {
       document.head.appendChild(link)
     }
   }, [fontKey, font])
+
+  // ---------- Auto-check for updates on launch ----------
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      setCheckingUpdate(true)
+      const info = await checkForUpdate()
+      if (info) { setUpdateInfo(info); flash(`Update available: v${info.version}`) }
+      setCheckingUpdate(false)
+    }, 3000) // check 3s after launch
+    return () => clearTimeout(timer)
+  }, [])
+
+  const manualCheckUpdate = useCallback(async () => {
+    setCheckingUpdate(true)
+    const info = await checkForUpdate()
+    if (info) { setUpdateInfo(info); flash(`Update available: v${info.version}`) }
+    else { flash('You are on the latest version') }
+    setCheckingUpdate(false)
+  }, [flash])
+
+  const doUpdate = useCallback(async () => {
+    if (!updateInfo) return
+    setDownloadingUpdate(true)
+    try {
+      await downloadAndInstall(updateInfo.downloadUrl)
+      flash('Downloading update… check notifications')
+    } catch (e) { flash('Update failed: ' + (e?.message || '')) }
+    finally { setDownloadingUpdate(false) }
+  }, [updateInfo, flash])
 
   // ---------- Nav auto-hide effect ----------
   useEffect(() => {
@@ -839,6 +874,26 @@ export default function App() {
         </div>
       </div>
 
+      {/* App updates */}
+      <div className="settings-group">
+        <div className="settings-title">App updates</div>
+        <button className="settings-row" onClick={manualCheckUpdate} disabled={checkingUpdate}>
+          <Download size={20} /><div className="sr-text"><div className="sr-title">{checkingUpdate ? 'Checking…' : 'Check for updates'}</div><div className="sr-sub">Current version: v{APP_VERSION} · GitHub releases</div></div><ChevronRight size={18} />
+        </button>
+        {updateInfo && (
+          <div className="info-card fade-in">
+            <Zap size={18} />
+            <div>
+              <div className="ic-title">v{updateInfo.version} available</div>
+              <div className="ic-sub">{updateInfo.releaseNotes?.slice(0, 120) || 'New version available'}</div>
+            </div>
+            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate} style={{ marginLeft: 'auto' }}>
+              {downloadingUpdate ? <span className="spinner" /> : 'Update'}
+            </button>
+          </div>
+        )}
+      </div>
+
       {/* About */}
       <div className="settings-group">
         <div className="settings-title">About</div>
@@ -856,6 +911,23 @@ export default function App() {
 
   return (
     <div className="app" style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-base)' }}>
+      {updateInfo && (
+        <div className="update-banner fade-in">
+          <div className="ub-info">
+            <Zap size={18} />
+            <div>
+              <div className="ub-title">Update available: v{updateInfo.version}</div>
+              <div className="ub-sub">You're on v{APP_VERSION}. Tap to update.</div>
+            </div>
+          </div>
+          <div className="ub-actions">
+            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate}>
+              {downloadingUpdate ? <span className="spinner" /> : <Download size={16} />} Update
+            </button>
+            <button className="icon-btn" onClick={() => setUpdateInfo(null)}><X size={16} /></button>
+          </div>
+        </div>
+      )}
       <main className="main" ref={mainRef}>
         {views[view]()}
       </main>

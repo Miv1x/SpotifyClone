@@ -8,5 +8,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         registerPlugin(MusicScannerPlugin.class);
+        registerPlugin(AppUpdaterPlugin.class);
     }
 }

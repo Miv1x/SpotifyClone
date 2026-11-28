@@ -529,6 +529,25 @@ body {
 .promote-btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 6px 12px; font-size: 11px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
 .promote-btn:hover { background: var(--accent); color: #fff; border-color: var(--accent); }
 
+/* ---------- Update banner ---------- */
+.update-banner {
+  position: fixed; top: 12px; left: 12px; right: 12px;
+  background: linear-gradient(135deg, rgba(124,92,255,0.95), rgba(92,240,255,0.9));
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255,255,255,0.2);
+  border-radius: var(--radius);
+  padding: 12px 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  z-index: 200;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.4);
+  animation: slideUp 0.4s var(--ease);
+}
+.ub-info { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+.ub-title { font-size: 14px; font-weight: 700; color: #fff; }
+.ub-sub { font-size: 12px; color: rgba(255,255,255,0.8); }
+.ub-actions { display: flex; align-items: center; gap: 8px; }
+.btn-primary.small { padding: 8px 14px; font-size: 13px; }
+
 /* ---------- Mobile ---------- */
 @media (max-width: 640px) {
   .main { padding: 16px 16px 90px; }
