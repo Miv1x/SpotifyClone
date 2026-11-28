@@ -1,20 +1,32 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
-import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2 } from 'lucide-react'
+import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2, AlertTriangle } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
 import { APP_VERSION, checkForUpdate, downloadAndInstall } from './updateService.js'
 
-const FALLBACK_TRACKS = [
-  { id: 'f1', title: 'Demo Track 1', artist: 'Local Artist', album: 'Demo Album', duration: 180, uri: null },
-  { id: 'f2', title: 'Demo Track 2', artist: 'Local Artist', album: 'Demo Album', duration: 210, uri: null },
-]
-
-const GENRES = ['All', 'Pop', 'Hip-Hop', 'Rock', 'Electronic', 'Jazz', 'Classical', 'R&B', 'Latin']
-
-const fmt = (s) => {
-  if (!s || isNaN(s)) return '0:00'
-  const m = Math.floor(s / 60); const sec = Math.floor(s % 60)
-  return `${m}:${String(sec).padStart(2, '0')}`
+// ---------- Error Boundary ----------
+class ErrorBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null } }
+  static getDerivedStateFromError(error) { return { error } }
+  componentDidCatch(error, info) { console.error('App error:', error, info) }
+  render() {
+    if (this.state.error) {
+      return (
+        <div style={{ padding: 24, color: '#ff5c7a', background: '#1a1a2e', height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+          <AlertTriangle size={48} />
+          <h2 style={{ marginTop: 16 }}>Something went wrong</h2>
+          <pre style={{ marginTop: 12, fontSize: 12, color: '#a8a8c0', maxWidth: '90%', overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+            {String(this.state.error?.message || this.state.error)}
+          </pre>
+          <button onClick={() => { localStorage.clear(); window.location.reload() }}
+            style={{ marginTop: 20, background: '#7c5cff', color: '#fff', border: 'none', borderRadius: 8, padding: '10px 20px', cursor: 'pointer' }}>
+            Reset & Reload
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
 }
 
 // ---------- Like Button ----------
@@ -52,7 +64,20 @@ const Avatar = memo(function Avatar({ profile, size = 40, onClick }) {
   )
 })
 
-export default function App() {
+const FALLBACK_TRACKS = [
+  { id: 'f1', title: 'Demo Track 1', artist: 'Local Artist', album: 'Demo Album', duration: 180, uri: null },
+  { id: 'f2', title: 'Demo Track 2', artist: 'Local Artist', album: 'Demo Album', duration: 210, uri: null },
+]
+
+const GENRES = ['All', 'Pop', 'Hip-Hop', 'Rock', 'Electronic', 'Jazz', 'Classical', 'R&B', 'Latin']
+
+const fmt = (s) => {
+  if (!s || isNaN(s)) return '0:00'
+  const m = Math.floor(s / 60); const sec = Math.floor(s % 60)
+  return `${m}:${String(sec).padStart(2, '0')}`
+}
+
+function AppContent() {
   // ---------- Core state ----------
   const [view, setView] = useState('home')
   const [query, setQuery] = useState('')
@@ -95,12 +120,12 @@ export default function App() {
   const [downloadQuality, setDownloadQuality] = useState('high')
 
   // ---------- Jam state ----------
-  const [jamMode, setJamMode] = useState(null) // null | 'create' | 'join' | 'lobby'
-  const [jamType, setJamType] = useState('offline') // 'offline' | 'online'
+  const [jamMode, setJamMode] = useState(null)
+  const [jamType, setJamType] = useState('offline')
   const [jamCode, setJamCode] = useState('')
   const [jamInput, setJamInput] = useState('')
   const [jamParticipants, setJamParticipants] = useState([])
-  const [jamRole, setJamRole] = useState('member') // 'leader' | 'admin' | 'member'
+  const [jamRole, setJamRole] = useState('member')
   const [jamConnected, setJamConnected] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -120,12 +145,12 @@ export default function App() {
 
   // ---------- Refs ----------
   const audioRef = useRef(null)
-  const jamSyncRef = useRef(null)
   const audioCtxRef = useRef(null)
   const eqFiltersRef = useRef(null)
   const fileInputRef = useRef(null)
   const statusTimer = useRef(null)
   const sleepRef = useRef(null)
+  const jamSyncRef = useRef(null)
   const mainRef = useRef(null)
 
   const theme = THEMES[themeKey] || THEMES.dark
@@ -156,36 +181,7 @@ export default function App() {
     }
   }, [fontKey, font])
 
-  // ---------- Auto-check for updates on launch ----------
-  useEffect(() => {
-    const timer = setTimeout(async () => {
-      setCheckingUpdate(true)
-      const info = await checkForUpdate()
-      if (info) { setUpdateInfo(info); flash(`Update available: v${info.version}`) }
-      setCheckingUpdate(false)
-    }, 3000) // check 3s after launch
-    return () => clearTimeout(timer)
-  }, [])
-
-  const manualCheckUpdate = useCallback(async () => {
-    setCheckingUpdate(true)
-    const info = await checkForUpdate()
-    if (info) { setUpdateInfo(info); flash(`Update available: v${info.version}`) }
-    else { flash('You are on the latest version') }
-    setCheckingUpdate(false)
-  }, [flash])
-
-  const doUpdate = useCallback(async () => {
-    if (!updateInfo) return
-    setDownloadingUpdate(true)
-    try {
-      await downloadAndInstall(updateInfo.downloadUrl)
-      flash('Downloading update… check notifications')
-    } catch (e) { flash('Update failed: ' + (e?.message || '')) }
-    finally { setDownloadingUpdate(false) }
-  }, [updateInfo, flash])
-
-  // ---------- Nav auto-hide effect ----------
+  // ---------- Nav auto-hide ----------
   useEffect(() => {
     resetNavTimer()
     const onScroll = () => resetNavTimer()
@@ -200,6 +196,39 @@ export default function App() {
       if (navTimer.current) clearTimeout(navTimer.current)
     }
   }, [resetNavTimer])
+
+  // ---------- Auto-check updates ----------
+  useEffect(() => {
+    const timer = setTimeout(async () => {
+      setCheckingUpdate(true)
+      try {
+        const info = await checkForUpdate()
+        if (info) { setUpdateInfo(info) }
+      } catch (e) { /* ignore */ }
+      setCheckingUpdate(false)
+    }, 3000)
+    return () => clearTimeout(timer)
+  }, [])
+
+  const manualCheckUpdate = useCallback(async () => {
+    setCheckingUpdate(true)
+    try {
+      const info = await checkForUpdate()
+      if (info) { setUpdateInfo(info); flash('Update available: v' + info.version) }
+      else { flash('You are on the latest version') }
+    } catch (e) { flash('Update check failed') }
+    setCheckingUpdate(false)
+  }, [flash])
+
+  const doUpdate = useCallback(async () => {
+    if (!updateInfo) return
+    setDownloadingUpdate(true)
+    try {
+      await downloadAndInstall(updateInfo.downloadUrl)
+      flash('Downloading update… check notifications')
+    } catch (e) { flash('Update failed') }
+    finally { setDownloadingUpdate(false) }
+  }, [updateInfo, flash])
 
   // ---------- Audio ----------
   useEffect(() => {
@@ -252,7 +281,6 @@ export default function App() {
       audio.src = t.uri; setupEq(); audio.play().catch(() => {}); setPlaying(true)
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album })
     } else { setPlaying(true) }
-    // Broadcast to jam if leader/admin
     const sync = jamSyncRef.current
     if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') {
       sync.syncChangeTrack(t.id)
@@ -320,84 +348,6 @@ export default function App() {
     e.target.value = ''
   }, [saveProfile])
 
-  // ---------- Jam sync setup ----------
-  useEffect(() => {
-    if (jamMode === 'lobby' && jamCode) {
-      const role = jamRole
-      const sync = new JamSync(role, (msg) => {
-        // Only clients (non-leaders) apply incoming sync
-        if (role === 'member' || role === 'admin') {
-          const audio = audioRef.current
-          switch (msg.type) {
-            case 'play':
-              if (msg.trackId) {
-                const t = tracks.find(t => t.id === msg.trackId)
-                if (t) {
-                  setCurrent(t)
-                  if (audio && t.uri) { audio.src = t.uri; setupEq() }
-                }
-              }
-              if (audio && msg.position != null) audio.currentTime = msg.position
-              audio?.play().catch(() => {})
-              setPlaying(true)
-              break
-            case 'pause':
-              audio?.pause()
-              if (msg.position != null && audio) audio.currentTime = msg.position
-              setPlaying(false)
-              break
-            case 'seek':
-              if (audio && msg.position != null) audio.currentTime = msg.position
-              setProgress(msg.position || 0)
-              break
-            case 'changeTrack':
-              const t = tracks.find(t => t.id === msg.trackId)
-              if (t) {
-                setCurrent(t); setProgress(0)
-                if (audio && t.uri) { audio.src = t.uri; setupEq() }
-              }
-              break
-            case 'heartbeat':
-              if (audio && !audio.paused && msg.position != null) {
-                const now = Date.now()
-                const latency = (now - msg.serverTime) / 2
-                const expected = msg.position + latency / 1000
-                const drift = Math.abs(audio.currentTime - expected)
-                if (drift > 0.5) { audio.currentTime = expected; setProgress(expected) }
-              }
-              break
-            case 'state':
-              if (msg.trackId) {
-                const t = tracks.find(t => t.id === msg.trackId)
-                if (t) { setCurrent(t); if (audio && t.uri) { audio.src = t.uri; setupEq() } }
-              }
-              if (audio && msg.position != null) audio.currentTime = msg.position
-              if (msg.playing) { audio?.play().catch(() => {}); setPlaying(true) }
-              else { audio?.pause(); setPlaying(false) }
-              break
-            default: break
-          }
-        }
-      })
-      // Try BroadcastChannel first (works across tabs on same origin)
-      const bcOk = sync.initBroadcast(jamCode)
-      jamSyncRef.current = sync
-      // Start heartbeat for leaders/admins
-      if (role === 'leader' || role === 'admin') {
-        sync.startHeartbeat(() => ({
-          trackId: current?.id,
-          position: audioRef.current?.currentTime || 0,
-          playing,
-        }))
-      }
-      if (bcOk) flash('Jam sync active (local mode)')
-      return () => {
-        sync.destroy()
-        jamSyncRef.current = null
-      }
-    }
-  }, [jamMode, jamCode, jamRole])
-
   // ---------- Local scan ----------
   const scanLocal = useCallback(async () => {
     setScanning(true); setScanMsg('Scanning device…')
@@ -464,9 +414,77 @@ export default function App() {
     return () => { if (sleepRef.current) clearTimeout(sleepRef.current) }
   }, [sleepTimer, flash])
 
-  // ---------- Jam ----------
-  const generateCode = () => Math.random().toString(36).substring(2, 8).toUpperCase()
+  // ---------- Jam sync ----------
+  useEffect(() => {
+    if (jamMode === 'lobby' && jamCode) {
+      const role = jamRole
+      const sync = new JamSync(role, (msg) => {
+        if (role === 'member' || role === 'admin') {
+          const audio = audioRef.current
+          switch (msg.type) {
+            case 'play':
+              if (msg.trackId) {
+                const t = tracks.find(t => t.id === msg.trackId)
+                if (t) { setCurrent(t); if (audio && t.uri) { audio.src = t.uri } }
+              }
+              if (audio && msg.position != null) audio.currentTime = msg.position
+              audio?.play().catch(() => {})
+              setPlaying(true)
+              break
+            case 'pause':
+              audio?.pause()
+              if (msg.position != null && audio) audio.currentTime = msg.position
+              setPlaying(false)
+              break
+            case 'seek':
+              if (audio && msg.position != null) audio.currentTime = msg.position
+              setProgress(msg.position || 0)
+              break
+            case 'changeTrack':
+              const t = tracks.find(t => t.id === msg.trackId)
+              if (t) { setCurrent(t); setProgress(0); if (audio && t.uri) { audio.src = t.uri } }
+              break
+            case 'heartbeat':
+              if (audio && !audio.paused && msg.position != null) {
+                const now = Date.now()
+                const latency = (now - msg.serverTime) / 2
+                const expected = msg.position + latency / 1000
+                const drift = Math.abs(audio.currentTime - expected)
+                if (drift > 0.5) { audio.currentTime = expected; setProgress(expected) }
+              }
+              break
+            case 'state':
+              if (msg.trackId) {
+                const t = tracks.find(t => t.id === msg.trackId)
+                if (t) { setCurrent(t); if (audio && t.uri) { audio.src = t.uri } }
+              }
+              if (audio && msg.position != null) audio.currentTime = msg.position
+              if (msg.playing) { audio?.play().catch(() => {}); setPlaying(true) }
+              else { audio?.pause(); setPlaying(false) }
+              break
+            default: break
+          }
+        }
+      })
+      const bcOk = sync.initBroadcast(jamCode)
+      jamSyncRef.current = sync
+      if (role === 'leader' || role === 'admin') {
+        sync.startHeartbeat(() => ({
+          trackId: current?.id,
+          position: audioRef.current?.currentTime || 0,
+          playing,
+        }))
+      }
+      if (bcOk) flash('Jam sync active (local mode)')
+      return () => {
+        sync.destroy()
+        jamSyncRef.current = null
+      }
+    }
+  }, [jamMode, jamCode, jamRole])
 
+  // ---------- Jam helpers ----------
+  const generateCode = () => Math.random().toString(36).substring(2, 8).toUpperCase()
   const startJam = useCallback((type) => {
     setJamType(type); setJamMode('create')
     const code = generateCode(); setJamCode(code)
@@ -475,7 +493,6 @@ export default function App() {
     setJamConnected(false)
     flash(`Jam created! Code: ${code}`)
   }, [profile, flash])
-
   const joinJam = useCallback(() => {
     if (!jamInput.trim()) { flash('Enter a jam code'); return }
     setJamCode(jamInput.toUpperCase()); setJamMode('lobby')
@@ -487,23 +504,19 @@ export default function App() {
     setJamConnected(true)
     flash(`Joined jam: ${jamInput.toUpperCase()}`)
   }, [jamInput, profile, flash])
-
   const leaveJam = useCallback(() => {
     setJamMode(null); setJamCode(''); setJamInput(''); setJamParticipants([])
     setJamConnected(false); setJamRole('member')
     flash('Left jam session')
   }, [flash])
-
   const promoteToAdmin = useCallback((pid) => {
     setJamParticipants(prev => prev.map(p => p.id === pid ? { ...p, role: 'admin' } : p))
     flash('Promoted to admin')
   }, [flash])
-
   const copyCode = useCallback(() => {
     navigator.clipboard?.writeText(jamCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
   }, [jamCode])
 
-  // ---------- Filtered ----------
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
     if (!q) return tracks
@@ -601,87 +614,56 @@ export default function App() {
     <div className="view fade-in">
       <h1 className="page-title">Local Jam</h1>
       <p className="page-sub">Listen together in real time. Works offline (nearby) or online (remote).</p>
-
       {!jamMode && (
         <div className="jam-home">
           <div className="jam-card" onClick={() => startJam('offline')}>
             <div className="jam-icon offline"><Radio size={32} /></div>
-            <div className="jam-info">
-              <div className="jam-title">Offline Jam</div>
-              <div className="jam-sub">Connect via Wi-Fi Direct / Bluetooth. No internet needed. Encrypted peer-to-peer.</div>
-            </div>
+            <div className="jam-info"><div className="jam-title">Offline Jam</div><div className="jam-sub">Connect via Wi-Fi Direct / Bluetooth. No internet needed. Encrypted peer-to-peer.</div></div>
             <ChevronRight size={20} />
           </div>
           <div className="jam-card" onClick={() => startJam('online')}>
             <div className="jam-icon online"><Wifi size={32} /></div>
-            <div className="jam-info">
-              <div className="jam-title">Online Jam</div>
-              <div className="jam-sub">Private tunnel between you and friends. Listen together from anywhere.</div>
-            </div>
+            <div className="jam-info"><div className="jam-title">Online Jam</div><div className="jam-sub">Private tunnel between you and friends. Listen together from anywhere.</div></div>
             <ChevronRight size={20} />
           </div>
           <div className="jam-card" onClick={() => setJamMode('join')}>
             <div className="jam-icon join"><QrCode size={32} /></div>
-            <div className="jam-info">
-              <div className="jam-title">Join a Jam</div>
-              <div className="jam-sub">Enter a code or scan a QR to join an existing session.</div>
-            </div>
+            <div className="jam-info"><div className="jam-title">Join a Jam</div><div className="jam-sub">Enter a code or scan a QR to join an existing session.</div></div>
             <ChevronRight size={20} />
           </div>
         </div>
       )}
-
       {jamMode === 'create' && (
         <div className="jam-create fade-in">
           <div className="jam-type-badge">{jamType === 'offline' ? '📡 Offline Jam' : '🌐 Online Jam'}</div>
           <h2 className="jam-code-title">Your Jam Code</h2>
           <div className="jam-code">{jamCode}</div>
-          <div className="jam-qr">
-            <QrCode size={120} />
-            <div className="qr-hint">Scan to join</div>
-          </div>
+          <div className="jam-qr"><QrCode size={120} /><div className="qr-hint">Scan to join</div></div>
           <div className="jam-actions">
-            <button className="btn-primary" onClick={copyCode}>
-              {copied ? <Check size={18} /> : <Copy size={18} />} {copied ? 'Copied!' : 'Copy code'}
-            </button>
-            <button className="btn-primary" onClick={() => { setJamMode('lobby'); flash('Jam started') }}>
-              <Play size={18} /> Start Jam
-            </button>
+            <button className="btn-primary" onClick={copyCode}>{copied ? <Check size={18} /> : <Copy size={18} />} {copied ? 'Copied!' : 'Copy code'}</button>
+            <button className="btn-primary" onClick={() => { setJamMode('lobby'); flash('Jam started') }}><Play size={18} /> Start Jam</button>
             <button className="btn-ghost" onClick={leaveJam}><X size={18} /> Cancel</button>
           </div>
           <div className="info-card">
             <Info size={18} />
-            <div>
-              <div className="ic-title">How it works</div>
-              <div className="ic-sub">
-                {jamType === 'offline'
-                  ? 'Friends on the same Wi-Fi or nearby can join with the code. Encrypted peer-to-peer connection. No internet required.'
-                  : 'Share the code with friends anywhere. A private tunnel is created between devices. Listen in sync.'}
-              </div>
-            </div>
+            <div><div className="ic-title">How it works</div><div className="ic-sub">{jamType === 'offline' ? 'Friends on the same Wi-Fi or nearby can join with the code. Encrypted peer-to-peer connection. No internet required.' : 'Share the code with friends anywhere. A private tunnel is created between devices. Listen in sync.'}</div></div>
           </div>
           <div className="info-card" style={{ marginTop: 8 }}>
             <Zap size={18} />
-            <div>
-              <div className="ic-title">Test it now</div>
-              <div className="ic-sub">Open this app in two browser tabs. Create a jam in one, join with the code in the other. Playback syncs in real time via BroadcastChannel.</div>
-            </div>
+            <div><div className="ic-title">Test it now</div><div className="ic-sub">Open this app in two browser tabs. Create a jam in one, join with the code in the other. Playback syncs in real time via BroadcastChannel.</div></div>
           </div>
         </div>
       )}
-
       {jamMode === 'join' && (
         <div className="jam-join fade-in">
           <h2 className="jam-code-title">Join a Jam</h2>
-          <input className="jam-input" placeholder="Enter 6-digit code" value={jamInput}
-            onChange={e => setJamInput(e.target.value.toUpperCase())} maxLength={6} />
+          <input className="jam-input" placeholder="Enter 6-digit code" value={jamInput} onChange={e => setJamInput(e.target.value.toUpperCase())} maxLength={6} />
           <div className="jam-actions">
             <button className="btn-primary" onClick={joinJam}><Wifi size={18} /> Join</button>
             <button className="btn-ghost" onClick={() => setJamMode(null)}><X size={18} /> Back</button>
           </div>
         </div>
       )}
-
       {jamMode === 'lobby' && (
         <div className="jam-lobby fade-in">
           <div className="lobby-header">
@@ -692,7 +674,6 @@ export default function App() {
               {jamSyncRef.current && <span className="sync-badge">⚡ Live sync</span>}
             </div>
           </div>
-
           <h3 className="section-title"><Users size={18} /> Participants ({jamParticipants.length})</h3>
           <div className="participant-list">
             {jamParticipants.map(p => (
@@ -700,11 +681,7 @@ export default function App() {
                 <Avatar profile={p} size={36} />
                 <div className="p-info">
                   <div className="p-name">{p.name} {p.id === 'me' && '(you)'}</div>
-                  <div className="p-role">
-                    {p.role === 'leader' && <><Crown size={12} /> Leader</>}
-                    {p.role === 'admin' && <><Shield size={12} /> Admin</>}
-                    {p.role === 'member' && 'Member'}
-                  </div>
+                  <div className="p-role">{p.role === 'leader' && <><Crown size={12} /> Leader</>}{p.role === 'admin' && <><Shield size={12} /> Admin</>}{p.role === 'member' && 'Member'}</div>
                 </div>
                 {jamRole === 'leader' && p.id !== 'me' && p.role === 'member' && (
                   <button className="promote-btn" onClick={() => promoteToAdmin(p.id)}>Make admin</button>
@@ -712,25 +689,12 @@ export default function App() {
               </div>
             ))}
           </div>
-
           <div className="info-card">
             <Signal size={18} />
-            <div>
-              <div className="ic-title">Synced playback</div>
-              <div className="ic-sub">
-                {jamRole === 'leader' || jamRole === 'admin'
-                  ? 'You control playback. Changes sync to all participants.'
-                  : 'The leader controls playback. You listen in sync.'}
-              </div>
-            </div>
+            <div><div className="ic-title">Synced playback</div><div className="ic-sub">{jamRole === 'leader' || jamRole === 'admin' ? 'You control playback. Changes sync to all participants.' : 'The leader controls playback. You listen in sync.'}</div></div>
           </div>
-
           <div className="jam-actions">
-            {jamRole === 'leader' && (
-              <button className="btn-primary" onClick={() => flash('Now playing for everyone')}>
-                <Play size={18} /> Play for all
-              </button>
-            )}
+            {jamRole === 'leader' && (<button className="btn-primary" onClick={() => flash('Now playing for everyone')}><Play size={18} /> Play for all</button>)}
             <button className="btn-ghost danger" onClick={leaveJam}><LogOut size={18} /> Leave Jam</button>
           </div>
         </div>
@@ -741,7 +705,6 @@ export default function App() {
   const renderSettings = () => (
     <div className="view fade-in">
       <h1 className="page-title">Settings</h1>
-
       {/* Profile */}
       <div className="settings-group">
         <div className="settings-title">Profile</div>
@@ -765,7 +728,6 @@ export default function App() {
         </div>
         <input ref={profileFileRef} type="file" accept="image/*" hidden onChange={onPhotoPicked} />
       </div>
-
       {/* Music source */}
       <div className="settings-group">
         <div className="settings-title">Music source</div>
@@ -782,7 +744,6 @@ export default function App() {
           <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Reset library</div><div className="sr-sub">Clear all scanned songs</div></div>
         </button>
       </div>
-
       {/* Themes */}
       <div className="settings-group">
         <div className="settings-title">Theme</div>
@@ -796,7 +757,6 @@ export default function App() {
           ))}
         </div>
       </div>
-
       {/* Accent */}
       <div className="settings-group">
         <div className="settings-title">Accent color</div>
@@ -808,7 +768,6 @@ export default function App() {
           ))}
         </div>
       </div>
-
       {/* Font */}
       <div className="settings-group">
         <div className="settings-title">Font</div>
@@ -826,7 +785,6 @@ export default function App() {
           ))}
         </div>
       </div>
-
       {/* Equalizer */}
       <div className="settings-group">
         <div className="settings-title">Equalizer</div>
@@ -847,7 +805,6 @@ export default function App() {
           </div>
         )}
       </div>
-
       {/* Playback */}
       <div className="settings-group">
         <div className="settings-title">Playback</div>
@@ -873,7 +830,6 @@ export default function App() {
           </select>
         </div>
       </div>
-
       {/* App updates */}
       <div className="settings-group">
         <div className="settings-title">App updates</div>
@@ -883,22 +839,16 @@ export default function App() {
         {updateInfo && (
           <div className="info-card fade-in">
             <Zap size={18} />
-            <div>
-              <div className="ic-title">v{updateInfo.version} available</div>
-              <div className="ic-sub">{updateInfo.releaseNotes?.slice(0, 120) || 'New version available'}</div>
-            </div>
-            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate} style={{ marginLeft: 'auto' }}>
-              {downloadingUpdate ? <span className="spinner" /> : 'Update'}
-            </button>
+            <div><div className="ic-title">v{updateInfo.version} available</div><div className="ic-sub">{updateInfo.releaseNotes?.slice(0, 120) || 'New version available'}</div></div>
+            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate} style={{ marginLeft: 'auto' }}>{downloadingUpdate ? <span className="spinner" /> : 'Update'}</button>
           </div>
         )}
       </div>
-
       {/* About */}
       <div className="settings-group">
         <div className="settings-title">About</div>
         <div className="settings-row static">
-          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v0.4.0</div><div className="sr-sub">Free music app · All premium features unlocked · No subscription · No cloud</div></div>
+          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v{APP_VERSION}</div><div className="sr-sub">Free music app · All premium features unlocked · No subscription · No cloud</div></div>
         </div>
         <div className="settings-row static">
           <Zap size={20} /><div className="sr-text"><div className="sr-title">Offline songs: {offlineSongs.length}</div><div className="sr-sub">Stored on device via Filesystem API</div></div>
@@ -915,15 +865,10 @@ export default function App() {
         <div className="update-banner fade-in">
           <div className="ub-info">
             <Zap size={18} />
-            <div>
-              <div className="ub-title">Update available: v{updateInfo.version}</div>
-              <div className="ub-sub">You're on v{APP_VERSION}. Tap to update.</div>
-            </div>
+            <div><div className="ub-title">Update available: v{updateInfo.version}</div><div className="ub-sub">You're on v{APP_VERSION}. Tap to update.</div></div>
           </div>
           <div className="ub-actions">
-            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate}>
-              {downloadingUpdate ? <span className="spinner" /> : <Download size={16} />} Update
-            </button>
+            <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate}>{downloadingUpdate ? <span className="spinner" /> : <Download size={16} />} Update</button>
             <button className="icon-btn" onClick={() => setUpdateInfo(null)}><X size={16} /></button>
           </div>
         </div>
@@ -931,8 +876,6 @@ export default function App() {
       <main className="main" ref={mainRef}>
         {views[view]()}
       </main>
-
-      {/* Player bar */}
       <footer className="player">
         <div className="now">
           <div className="cover"><Music size={22} /></div>
@@ -969,8 +912,6 @@ export default function App() {
           </div>
         </div>
       </footer>
-
-      {/* Auto-hiding bottom nav */}
       <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'}`}>
         {[
           { id: 'home', icon: Home, label: 'Home' },
@@ -985,10 +926,16 @@ export default function App() {
           </button>
         ))}
       </nav>
-
       <input ref={fileInputRef} type="file" accept="audio/*" multiple hidden onChange={onFilesPicked} />
-
       {status && <div className="toast">{status}</div>}
     </div>
+  )
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
   )
 }
