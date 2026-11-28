@@ -1,0 +1,13 @@
+{
+  "name": "SpotifyClone",
+  "short_name": "SpotifyClone",
+  "description": "Free music app — all premium features unlocked",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#121212",
+  "theme_color": "#1db954",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
