@@ -64,10 +64,7 @@ const Avatar = memo(function Avatar({ profile, size = 40, onClick }) {
   )
 })
 
-const FALLBACK_TRACKS = [
-  { id: 'f1', title: 'Demo Track 1', artist: 'Local Artist', album: 'Demo Album', duration: 180, uri: null },
-  { id: 'f2', title: 'Demo Track 2', artist: 'Local Artist', album: 'Demo Album', duration: 210, uri: null },
-]
+const FALLBACK_TRACKS = []
 
 const GENRES = ['All', 'Pop', 'Hip-Hop', 'Rock', 'Electronic', 'Jazz', 'Classical', 'R&B', 'Latin']
 
@@ -81,10 +78,12 @@ function AppContent() {
   // ---------- Core state ----------
   const [view, setView] = useState('home')
   const [query, setQuery] = useState('')
-  const [tracks, setTracks] = useState(FALLBACK_TRACKS)
+  const [tracks, setTracks] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('tracks') || '[]') } catch { return [] }
+  })
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState('')
-  const [current, setCurrent] = useState(FALLBACK_TRACKS[0])
+  const [current, setCurrent] = useState(null)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const [duration, setDuration] = useState(0)
@@ -103,6 +102,8 @@ function AppContent() {
   const [fontSize, setFontSize] = useState(() => localStorage.getItem('fontSize') || 'medium')
   const [navStyle, setNavStyle] = useState(() => localStorage.getItem('navStyle') || 'default')
   const [navSize, setNavSize] = useState(() => localStorage.getItem('navSize') || 'medium')
+  const [glassEffect, setGlassEffect] = useState(() => localStorage.getItem('glass') !== 'false')
+  const [playerMinimized, setPlayerMinimized] = useState(false)
 
   // ---------- Profile ----------
   const [profile, setProfile] = useState(() => {
@@ -146,6 +147,7 @@ function AppContent() {
   }, [])
 
   // ---------- Nav auto-hide ----------
+  const [showGreeting, setShowGreeting] = useState(() => !localStorage.getItem('greeted'))
   const [navVisible, setNavVisible] = useState(true)
   const navTimer = useRef(null)
   const resetNavTimer = useCallback(() => {
@@ -168,6 +170,11 @@ function AppContent() {
   const accent = customAccent ? { name: 'Custom', color: customAccent, glow: customAccent + '66' } : (ACCENTS[accentKey] || ACCENTS.violet)
   const font = FONTS[fontKey] || FONTS.inter
 
+  // ---------- Persist tracks ----------
+  useEffect(() => {
+    localStorage.setItem('tracks', JSON.stringify(tracks))
+  }, [tracks])
+
   // ---------- Apply theme ----------
   useEffect(() => {
     const r = document.documentElement.style
@@ -183,8 +190,9 @@ function AppContent() {
     localStorage.setItem('theme', themeKey); localStorage.setItem('accent', accentKey)
     localStorage.setItem('customAccent', customAccent); localStorage.setItem('font', fontKey)
     localStorage.setItem('fontSize', fontSize); localStorage.setItem('navStyle', navStyle)
-    localStorage.setItem('navSize', navSize)
-  }, [themeKey, accentKey, customAccent, fontKey, fontSize, navStyle, navSize, theme, accent, font])
+    localStorage.setItem('navSize', navSize); localStorage.setItem('glass', glassEffect)
+    document.documentElement.classList.toggle('glass-on', glassEffect)
+  }, [themeKey, accentKey, customAccent, fontKey, fontSize, navStyle, navSize, glassEffect, theme, accent, font])
 
   useEffect(() => {
     if (font.url && !document.getElementById('font-' + fontKey)) {
@@ -193,6 +201,26 @@ function AppContent() {
       document.head.appendChild(link)
     }
   }, [fontKey, font])
+
+  // ---------- Player auto-minimize ----------
+  useEffect(() => {
+    let timer = setTimeout(() => setPlayerMinimized(true), 8000)
+    const reset = () => { setPlayerMinimized(false); clearTimeout(timer); timer = setTimeout(() => setPlayerMinimized(true), 8000) }
+    window.addEventListener('touchstart', reset)
+    window.addEventListener('click', reset)
+    return () => { clearTimeout(timer); window.removeEventListener('touchstart', reset); window.removeEventListener('click', reset) }
+  }, [])
+
+  // ---------- Greeting fade ----------
+  useEffect(() => {
+    if (showGreeting) {
+      const t = setTimeout(() => {
+        setShowGreeting(false)
+        localStorage.setItem('greeted', '1')
+      }, 3500)
+      return () => clearTimeout(t)
+    }
+  }, [showGreeting])
 
   // ---------- Nav auto-hide ----------
   useEffect(() => {
@@ -380,9 +408,16 @@ function AppContent() {
       artist: 'Local file', album: 'Device', duration: 0,
       uri: URL.createObjectURL(f), file: f,
     }))
+    // Detect duration for each file
+    newTracks.forEach(t => {
+      const audio = new Audio(t.uri)
+      audio.addEventListener('loadedmetadata', () => {
+        setTracks(prev => prev.map(x => x.id === t.id ? { ...x, duration: Math.floor(audio.duration || 0) } : x))
+      })
+    })
     setTracks(prev => [...newTracks, ...prev.filter(t => !String(t.id).startsWith('local-'))])
     flash(`Added ${newTracks.length} file(s)`)
-    if (current?.id?.startsWith('f')) playTrack(newTracks[0])
+    if (!current || String(current?.id || '').startsWith('f')) playTrack(newTracks[0])
     e.target.value = ''
   }, [current, flash, playTrack])
 
@@ -810,6 +845,10 @@ function AppContent() {
               onClick={() => setNavSize(s)}>{s}</button>
           ))}
         </div>
+        <div className="settings-title" style={{ marginTop: 12, fontSize: 11 }}>Glass effect</div>
+        <button className="settings-row" onClick={() => setGlassEffect(g => !g)}>
+          <Sliders size={20} /><div className="sr-text"><div className="sr-title">Glassmorphism</div><div className="sr-sub">{glassEffect ? 'On — frosted glass UI' : 'Off — solid backgrounds'}</div></div><div className="toggle">{glassEffect ? 'On' : 'Off'}</div>
+        </button>
       </div>
       {/* (Theme/Accent/Font moved to Customization section above) */}
       {/* Equalizer */}
@@ -906,8 +945,25 @@ function AppContent() {
 
   const views = { home: renderHome, search: renderSearch, library: renderLibrary, jam: renderJam, settings: renderSettings }
 
+  const greeting = (() => {
+    const h = new Date().getHours()
+    if (h < 12) return 'Good morning'
+    if (h < 17) return 'Good afternoon'
+    if (h < 21) return 'Good evening'
+    return 'Good night'
+  })()
+
   return (
     <div className="app" style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-base)' }}>
+      {showGreeting && (
+        <div className="greeting-overlay fade-in">
+          <div className="greeting-content">
+            <div className="greeting-avatar"><Avatar profile={profile} size={64} /></div>
+            <h1 className="greeting-text">{greeting}, {profile.name}</h1>
+            <p className="greeting-sub">Welcome back to your music</p>
+          </div>
+        </div>
+      )}
       {updateInfo && (
         <div className="update-banner fade-in">
           <div className="ub-info">
@@ -923,7 +979,18 @@ function AppContent() {
       <main className="main" ref={mainRef}>
         {views[view]()}
       </main>
-      <footer className="player">
+      <footer className={`player ${playerMinimized ? 'minimized' : ''}`} onClick={() => setPlayerMinimized(false)}>
+        {playerMinimized ? (
+          <div className="player-mini">
+            <div className="cover-sm"><Music size={16} /></div>
+            <div className="mini-meta">
+              <div className="title">{current?.title}</div>
+            </div>
+            <button className="play-sm" onClick={(e) => { e.stopPropagation(); togglePlay() }}>{playing ? <Pause size={14} /> : <Play size={14} />}</button>
+            <button className="mini-close" onClick={(e) => { e.stopPropagation(); setPlayerMinimized(false) }}><ChevronRight size={14} /></button>
+          </div>
+        ) : (
+        <>
         <div className="now">
           <div className="cover"><Music size={22} /></div>
           <div className="meta">
@@ -958,6 +1025,8 @@ function AppContent() {
             <div className="fill" style={{ width: `${muted ? 0 : volume * 100}%` }} />
           </div>
         </div>
+        </>
+        )}
       </footer>
       <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'} style-${navStyle} size-${navSize}`}>
         {[
