@@ -409,6 +409,7 @@ function AppContent() {
       audio.src = t.uri; setupEq(); audio.play().catch(() => {}); setPlaying(true)
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album })
     } else { setPlaying(true) }
+    playTrackRef.current = playTrack
     const sync = jamSyncRef.current
     if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') {
       sync.syncChangeTrack(t.id)
@@ -538,6 +539,7 @@ function AppContent() {
   }, [flash])
 
   // ---------- File picker ----------
+  const playTrackRef = useRef(null)
   const onFilesPicked = useCallback((e) => {
     const files = Array.from(e.target.files || [])
     if (!files.length) return
@@ -547,7 +549,6 @@ function AppContent() {
       artist: 'Local file', album: 'Device', duration: 0,
       uri: URL.createObjectURL(f), file: f,
     }))
-    // Detect duration for each file
     newTracks.forEach(t => {
       const audio = new Audio(t.uri)
       audio.addEventListener('loadedmetadata', () => {
@@ -556,9 +557,9 @@ function AppContent() {
     })
     setTracks(prev => [...newTracks, ...prev.filter(t => !String(t.id).startsWith('local-'))])
     flash(`Added ${newTracks.length} file(s)`)
-    if (!current || String(current?.id || '').startsWith('f')) playTrack(newTracks[0])
+    if ((!current || String(current?.id || '').startsWith('f')) && newTracks[0] && playTrackRef.current) playTrackRef.current(newTracks[0])
     e.target.value = ''
-  }, [current, flash, playTrack])
+  }, [current, flash])
 
   // ---------- Offline download ----------
   const downloadTrack = useCallback(async (t) => {
@@ -666,6 +667,8 @@ function AppContent() {
 
   // ---------- Jam helpers ----------
   const generateCode = () => Math.random().toString(36).substring(2, 8).toUpperCase()
+  const startOnlineJamRef = useRef(null)
+  const joinOnlineJamRef = useRef(null)
   const startJam = useCallback((type) => {
     setJamType(type); setJamMode('create')
     const code = generateCode(); setJamCode(code)
@@ -673,11 +676,10 @@ function AppContent() {
     setJamParticipants([{ id: 'me', name: profile.name, photo: profile.photo, role: 'leader' }])
     setJamConnected(false)
     flash(`Jam created! Code: ${code}`)
-    // Start PeerJS for online jam
     if (type === 'online') {
-      setTimeout(() => startOnlineJam(code), 200)
+      setTimeout(() => { if (startOnlineJamRef.current) startOnlineJamRef.current(code) }, 200)
     }
-  }, [profile, flash, startOnlineJam])
+  }, [profile, flash])
   const joinJam = useCallback(() => {
     if (!jamInput.trim()) { flash('Enter a jam code'); return }
     const code = jamInput.toUpperCase()
@@ -689,11 +691,10 @@ function AppContent() {
     ])
     setJamConnected(true)
     flash(`Joined jam: ${code}`)
-    // Join via PeerJS for online jam
     if (jamType === 'online') {
-      joinOnlineJam(code)
+      setTimeout(() => { if (joinOnlineJamRef.current) joinOnlineJamRef.current(code) }, 200)
     }
-  }, [jamInput, profile, flash, jamType, joinOnlineJam])
+  }, [jamInput, profile, flash, jamType])
   const leaveJam = useCallback(() => {
     setJamMode(null); setJamCode(''); setJamInput(''); setJamParticipants([])
     setJamConnected(false); setJamRole('member')
@@ -808,6 +809,7 @@ function AppContent() {
       flash('Peer error: ' + err.type)
     })
   }, [flash])
+  startOnlineJamRef.current = startOnlineJam
 
   const joinOnlineJam = useCallback((code) => {
     if (!window.Peer) {
@@ -837,6 +839,7 @@ function AppContent() {
       flash('Connection failed: ' + err.type)
     })
   }, [flash])
+  joinOnlineJamRef.current = joinOnlineJam
 
   const handleOnlineJamMessage = useCallback((data) => {
     const audio = audioRef.current
