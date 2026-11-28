@@ -30,12 +30,24 @@ public class MusicScannerPlugin extends Plugin {
 
     @PluginMethod
     public void scan(PluginCall call) {
-        String alias = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ? "audio" : "storage";
-        if (ContextCompat.checkSelfPermission(getContext(), 
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 
-                    ? Manifest.permission.READ_MEDIA_AUDIO 
-                    : Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissionForAlias(alias, call, "permissionCallback");
+        String perm = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+                ? Manifest.permission.READ_MEDIA_AUDIO
+                : Manifest.permission.READ_EXTERNAL_STORAGE;
+
+        if (ContextCompat.checkSelfPermission(getContext(), perm) != PackageManager.PERMISSION_GRANTED) {
+            // Request permission
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                getActivity().requestPermissions(new String[]{perm}, 1001);
+            }
+            // Wait a bit then check
+            new Thread(() -> {
+                try { Thread.sleep(2000); } catch (InterruptedException e) {}
+                if (ContextCompat.checkSelfPermission(getContext(), perm) == PackageManager.PERMISSION_GRANTED) {
+                    doScan(call);
+                } else {
+                    call.reject("Permission denied. Go to Settings > Apps > SpotifyClone > Permissions > allow Music and audio");
+                }
+            }).start();
             return;
         }
         doScan(call);
@@ -72,29 +84,30 @@ public class MusicScannerPlugin extends Plugin {
         String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
         String sortOrder = MediaStore.Audio.Media.TITLE + " ASC";
 
-        try (Cursor cursor = resolver.query(collection, projection, selection, null, sortOrder)) {
-            if (cursor != null) {
-                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
-                int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
-                int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
-                int albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM);
-                int durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
-                int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE);
+        Cursor cursor = resolver.query(collection, projection, selection, null, sortOrder);
+        if (cursor != null) {
+            int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
+            int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
+            int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
+            int albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM);
+            int durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
 
-                while (cursor.moveToNext()) {
-                    long id = cursor.getLong(idCol);
-                    Uri trackUri = ContentUris.withAppendedId(collection, id);
-                    JSObject track = new JSObject();
-                    track.put("id", String.valueOf(id));
-                    track.put("title", cursor.getString(titleCol));
-                    track.put("artist", cursor.getString(artistCol));
-                    track.put("album", cursor.getString(albumCol));
-                    track.put("duration", cursor.getLong(durCol) / 1000);
-                    track.put("size", cursor.getLong(sizeCol));
-                    track.put("uri", trackUri.toString());
-                    tracks.put(track);
-                }
+            while (cursor.moveToNext()) {
+                long id = cursor.getLong(idCol);
+                Uri trackUri = ContentUris.withAppendedId(collection, id);
+                JSObject track = new JSObject();
+                track.put("id", String.valueOf(id));
+                String title = cursor.getString(titleCol);
+                track.put("title", title != null ? title : "Unknown");
+                String artist = cursor.getString(artistCol);
+                track.put("artist", artist != null ? artist : "Unknown Artist");
+                String album = cursor.getString(albumCol);
+                track.put("album", album != null ? album : "Unknown Album");
+                track.put("duration", cursor.getLong(durCol) / 1000);
+                track.put("uri", trackUri.toString());
+                tracks.put(track);
             }
+            cursor.close();
         }
 
         JSObject result = new JSObject();

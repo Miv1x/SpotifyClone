@@ -624,21 +624,17 @@ function AppContent() {
   // ---------- Views ----------
   const renderHome = () => (
     <div className="view fade-in">
-      <div className="hero">
-        <div className="hero-glow" />
-        <div className="hero-top">
-          <div>
-            <h1>Good evening, {profile.name}</h1>
-            <p>Your music, your device. No cloud, no subscription, no limits.</p>
-          </div>
-          <Avatar profile={profile} size={44} onClick={() => setView('settings')} />
+      <div className="home-header">
+        <div>
+          <h1>Home</h1>
+          <p className="home-sub">{tracks.length} songs in your library</p>
         </div>
-        <div className="hero-chips">
-          <span className="chip" onClick={() => setView('library')}><Music size={14} /> {tracks.length} songs</span>
-          <span className="chip" onClick={scanLocal}><Scan size={14} /> Scan device</span>
-          <span className="chip" onClick={() => fileInputRef.current?.click()}><Upload size={14} /> Add files</span>
-          <span className="chip" onClick={() => setJamMode('create')}><Wifi size={14} /> Start Jam</span>
-        </div>
+        <Avatar profile={profile} size={36} onClick={() => setView('settings')} />
+      </div>
+      <div className="hero-chips" style={{ marginBottom: 16 }}>
+        <span className="chip" onClick={scanLocal}><Scan size={14} /> Scan device</span>
+        <span className="chip" onClick={() => fileInputRef.current?.click()}><Upload size={14} /> Add files</span>
+        <span className="chip" onClick={() => setJamMode('create')}><Radio size={14} /> Start Jam</span>
       </div>
       <h2 className="section-title"><Sparkles size={18} /> Quick picks</h2>
       <div className="track-grid">
@@ -1009,15 +1005,7 @@ function AppContent() {
 
   return (
     <div className="app" style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-base)' }}>
-      {showGreeting && (
-        <div className="greeting-overlay fade-in">
-          <div className="greeting-content">
-            <div className="greeting-avatar"><Avatar profile={profile} size={64} /></div>
-            <h1 className="greeting-text">{greeting}, {profile.name}</h1>
-            <p className="greeting-sub">Welcome back to your music</p>
-          </div>
-        </div>
-      )}
+      {/* Greeting removed per user request */}
       {updateInfo && (
         <div className="update-banner fade-in">
           <div className="ub-info">
