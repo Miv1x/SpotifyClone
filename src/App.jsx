@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from '
 import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2, AlertTriangle } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
-import { APP_VERSION, checkForUpdate, downloadAndInstall, clearUpdateCache } from './updateService.js'
+import { APP_VERSION, checkForUpdate, downloadAndInstall, clearUpdateCache, getUpdateHistory } from './updateService.js'
 import { idbSet, idbGet, idbRemove, safeSetItem, safeGetItem } from './storage.js'
 
 // ---------- Error Boundary ----------
@@ -161,6 +161,8 @@ function AppContent() {
   const [updateInfo, setUpdateInfo] = useState(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [downloadingUpdate, setDownloadingUpdate] = useState(false)
+  const [updateHistory, setUpdateHistory] = useState([])
+  const [showHistory, setShowHistory] = useState(false)
 
   // ---------- Flash helper (defined early to avoid TDZ) ----------
   const flash = useCallback((msg) => {
@@ -322,6 +324,11 @@ function AppContent() {
       if (navTimer.current) clearTimeout(navTimer.current)
     }
   }, [resetNavTimer])
+
+  // ---------- Fetch update history on mount ----------
+  useEffect(() => {
+    getUpdateHistory().then(h => setUpdateHistory(h)).catch(() => {})
+  }, [])
 
   // ---------- Auto-check updates ----------
   useEffect(() => {
@@ -1333,9 +1340,20 @@ function AppContent() {
             <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate} style={{ marginLeft: 'auto' }}>{downloadingUpdate ? <span className="spinner" /> : 'Update'}</button>
           </div>
         )}
-        <div className="settings-row static">
-          <Info size={20} /><div className="sr-text"><div className="sr-title">Update history</div><div className="sr-sub">v0.4.0 → current. Previous versions available on GitHub releases.</div></div>
-        </div>
+        <button className="settings-row" onClick={() => setShowHistory(s => !s)}>
+          <Info size={20} /><div className="sr-text"><div className="sr-title">Update history ({updateHistory.length})</div><div className="sr-sub">Tap to see all versions</div></div><ChevronRight size={18} style={{ transform: showHistory ? 'rotate(90deg)' : 'none', transition: '0.2s' }} />
+        </button>
+        {showHistory && updateHistory.map((r, i) => (
+          <div key={r.version} className="info-card fade-in" style={{ marginTop: 4 }}>
+            <div style={{ flex: 1 }}>
+              <div className="ic-title">v{r.version} {r.version === APP_VERSION ? '(current)' : ''}</div>
+              <div className="ic-sub">{new Date(r.date).toLocaleDateString()} · {r.notes?.slice(0, 80) || 'No notes'}</div>
+            </div>
+            {r.apkUrl && r.version !== APP_VERSION && (
+              <button className="btn-small" onClick={() => downloadAndInstall(r.apkUrl).then(() => flash('Downloading…')).catch(() => flash('Failed'))}>Install</button>
+            )}
+          </div>
+        ))}
       </div>
       {/* About */}
       <div className="settings-group">

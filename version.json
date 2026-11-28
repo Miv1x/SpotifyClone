@@ -1,6 +1,6 @@
 {
-  "version": "0.5.3",
-  "releaseNotes": "v0.5.3: Fixed profile photo quota (IndexedDB), data persistence, auto-update progress, jam sync, glass effect, greeting overlay",
-  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.3/app-debug.apk",
+  "version": "0.5.6",
+  "releaseNotes": "v0.5.6: Fixed jam sync, auto-update, data persistence, profile photo, 20+ themes, WiFi Direct offline jam, PeerJS online jam, animations, languages, debug menu",
+  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.6/app-debug.apk",
   "publishedAt": "2026-11-28"
 }
