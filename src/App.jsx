@@ -340,10 +340,12 @@ function AppContent() {
       sync.syncChangeTrack(t.id)
       setTimeout(() => sync.syncPlay(t.id, 0), 100)
     }
-    // Also send via WiFi Direct
+    // Send via WiFi Direct (offline) and PeerJS (online)
     if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) {
       sendJamSync({ type: 'changeTrack', trackId: t.id })
       setTimeout(() => sendJamSync({ type: 'play', trackId: t.id, position: 0 }), 100)
+      sendOnlineJamSync({ type: 'changeTrack', trackId: t.id })
+      setTimeout(() => sendOnlineJamSync({ type: 'play', trackId: t.id, position: 0 }), 100)
     }
   }, [setupEq, jamRole, jamMode])
 
@@ -353,10 +355,12 @@ function AppContent() {
       const sync = jamSyncRef.current
       if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncPause(audio?.currentTime || 0)
       if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) sendJamSync({ type: 'pause', position: audio?.currentTime || 0 })
+      if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) sendOnlineJamSync({ type: 'pause', position: audio?.currentTime || 0 })
     } else { if (audio?.src) audio.play().catch(() => {}); setPlaying(true)
       const sync = jamSyncRef.current
       if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncPlay(current?.id, audio?.currentTime || 0)
       if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) sendJamSync({ type: 'play', trackId: current?.id, position: audio?.currentTime || 0 })
+      if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) sendOnlineJamSync({ type: 'play', trackId: current?.id, position: audio?.currentTime || 0 })
     }
   }, [playing, current, jamRole, jamMode])
 
@@ -595,18 +599,27 @@ function AppContent() {
     setJamParticipants([{ id: 'me', name: profile.name, photo: profile.photo, role: 'leader' }])
     setJamConnected(false)
     flash(`Jam created! Code: ${code}`)
-  }, [profile, flash])
+    // Start PeerJS for online jam
+    if (type === 'online') {
+      setTimeout(() => startOnlineJam(code), 200)
+    }
+  }, [profile, flash, startOnlineJam])
   const joinJam = useCallback(() => {
     if (!jamInput.trim()) { flash('Enter a jam code'); return }
-    setJamCode(jamInput.toUpperCase()); setJamMode('lobby')
+    const code = jamInput.toUpperCase()
+    setJamCode(code); setJamMode('lobby')
     setJamRole('member')
     setJamParticipants([
       { id: 'host', name: 'Host', photo: null, role: 'leader' },
       { id: 'me', name: profile.name, photo: profile.photo, role: 'member' },
     ])
     setJamConnected(true)
-    flash(`Joined jam: ${jamInput.toUpperCase()}`)
-  }, [jamInput, profile, flash])
+    flash(`Joined jam: ${code}`)
+    // Join via PeerJS for online jam
+    if (jamType === 'online') {
+      joinOnlineJam(code)
+    }
+  }, [jamInput, profile, flash, jamType, joinOnlineJam])
   const leaveJam = useCallback(() => {
     setJamMode(null); setJamCode(''); setJamInput(''); setJamParticipants([])
     setJamConnected(false); setJamRole('member')
@@ -628,8 +641,19 @@ function AppContent() {
       return
     }
     try {
+      // Request permissions first
+      const permRes = await cap.Plugins.WifiDirect.requestPermissions()
+      if (!permRes.granted) {
+        flash('Permission denied. Go to Settings > Apps > SpotifyClone > Permissions')
+        return
+      }
       const res = await cap.Plugins.WifiDirect.discoverPeers()
       flash(`Found ${res.count} nearby devices`)
+      // Show peers in a list
+      if (res.peers && res.peers.length > 0) {
+        const peerList = res.peers.map(p => p.name).join(', ')
+        flash(`Found: ${peerList}`)
+      }
     } catch (e) {
       flash('WiFi Direct scan failed: ' + (e?.message || ''))
     }
@@ -679,6 +703,114 @@ function AppContent() {
       cap.Plugins.WifiDirect.sendMessage({ message: JSON.stringify(msg) }).catch(() => {})
     }
   }, [])
+
+  // ---------- Online Jam (WebRTC via PeerJS) ----------
+  const peerRef = useRef(null)
+  const connectionsRef = useRef([])
+
+  const startOnlineJam = useCallback((code) => {
+    if (!window.Peer) {
+      flash('PeerJS not loaded. Check internet connection.')
+      return
+    }
+    const peer = new window.Peer('jam-' + code + '-' + Math.random().toString(36).substring(2, 6))
+    peerRef.current = peer
+
+    peer.on('open', (id) => {
+      flash('Online jam ready. Share code: ' + code)
+    })
+
+    peer.on('connection', (conn) => {
+      connectionsRef.current.push(conn)
+      conn.on('data', (data) => {
+        handleOnlineJamMessage(data)
+      })
+      conn.on('close', () => {
+        connectionsRef.current = connectionsRef.current.filter(c => c !== conn)
+      })
+    })
+
+    peer.on('error', (err) => {
+      flash('Peer error: ' + err.type)
+    })
+  }, [flash])
+
+  const joinOnlineJam = useCallback((code) => {
+    if (!window.Peer) {
+      flash('PeerJS not loaded. Check internet connection.')
+      return
+    }
+    const peer = new window.Peer()
+    peerRef.current = peer
+
+    peer.on('open', () => {
+      const conn = peer.connect('jam-' + code)
+      connectionsRef.current.push(conn)
+      conn.on('open', () => {
+        setJamConnected(true)
+        flash('Connected to online jam!')
+      })
+      conn.on('data', (data) => {
+        handleOnlineJamMessage(data)
+      })
+      conn.on('close', () => {
+        setJamConnected(false)
+        flash('Disconnected from jam')
+      })
+    })
+
+    peer.on('error', (err) => {
+      flash('Connection failed: ' + err.type)
+    })
+  }, [flash])
+
+  const handleOnlineJamMessage = useCallback((data) => {
+    const audio = audioRef.current
+    switch (data.type) {
+      case 'play':
+        if (data.trackId) {
+          const t = tracks.find(t => t.id === data.trackId)
+          if (t) { setCurrent(t); if (audio && t.uri) audio.src = t.uri }
+        }
+        if (audio && data.position != null) audio.currentTime = data.position
+        audio?.play().catch(() => {})
+        setPlaying(true)
+        break
+      case 'pause':
+        audio?.pause()
+        if (data.position != null && audio) audio.currentTime = data.position
+        setPlaying(false)
+        break
+      case 'seek':
+        if (audio && data.position != null) audio.currentTime = data.position
+        setProgress(data.position || 0)
+        break
+      case 'changeTrack':
+        const t = tracks.find(t => t.id === data.trackId)
+        if (t) { setCurrent(t); setProgress(0); if (audio && t.uri) audio.src = t.uri }
+        break
+      default: break
+    }
+  }, [tracks])
+
+  const sendOnlineJamSync = useCallback((msg) => {
+    connectionsRef.current.forEach(conn => {
+      try { conn.send(msg) } catch (e) { /* not ready */ }
+    })
+  }, [])
+
+  // Update startJam to use PeerJS for online
+  const originalStartJam = startJam
+  const startJamWithPeer = useCallback((type) => {
+    originalStartJam(type)
+    if (type === 'online') {
+      // Will be called after code is generated
+      setTimeout(() => {
+        const code = jamCode || generateCode()
+        startOnlineJam(code)
+      }, 100)
+    }
+  }, [originalStartJam, jamCode])
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase()

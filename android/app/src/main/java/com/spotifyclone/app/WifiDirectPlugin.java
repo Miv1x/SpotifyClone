@@ -3,6 +3,8 @@ package com.spotifyclone.app;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import androidx.core.content.ContextCompat;
 import android.content.IntentFilter;
 import android.net.wifi.p2p.WifiP2pConfig;
 import android.net.wifi.p2p.WifiP2pDevice;
@@ -47,9 +49,40 @@ public class WifiDirectPlugin extends Plugin implements WifiP2pManager.ChannelLi
     }
 
     @PluginMethod
+    public void requestPermissions(PluginCall call) {
+        String[] perms = new String[]{
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+            android.Manifest.permission.NEARBY_WIFI_DEVICES
+        };
+        getActivity().requestPermissions(perms, 2001);
+        // Check after a delay
+        new Thread(() -> {
+            try { Thread.sleep(1000); } catch (InterruptedException e) {}
+            boolean granted = ContextCompat.checkSelfPermission(getContext(),
+                    android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    || ContextCompat.checkSelfPermission(getContext(),
+                    android.Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED;
+            JSObject result = new JSObject();
+            result.put("granted", granted);
+            call.resolve(result);
+        }).start();
+    }
+
+    @PluginMethod
     public void discoverPeers(PluginCall call) {
         if (manager == null || channel == null) {
             call.reject("WiFi Direct not available on this device");
+            return;
+        }
+
+        // Check permissions first
+        boolean hasPerm = ContextCompat.checkSelfPermission(getContext(),
+                android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || ContextCompat.checkSelfPermission(getContext(),
+                android.Manifest.permission.NEARBY_WIFI_DEVICES) == PackageManager.PERMISSION_GRANTED;
+
+        if (!hasPerm) {
+            call.reject("Permission required. Call requestPermissions first.");
             return;
         }
 
