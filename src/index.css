@@ -518,6 +518,7 @@ body {
 .status-dot { width: 10px; height: 10px; border-radius: 50%; }
 .status-dot.connected { background: var(--success); box-shadow: 0 0 8px var(--success); animation: pulse 2s infinite; }
 .status-dot.waiting { background: var(--text-3); }
+.sync-badge { background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; animation: pulse 2s infinite; }
 
 .participant-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .participant { display: flex; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px; transition: all 0.2s var(--ease); }

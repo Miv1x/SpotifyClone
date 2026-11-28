@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
 import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2 } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
+import { JamSync, createMessageHandler } from './jamSync.js'
 
 const FALLBACK_TRACKS = [
   { id: 'f1', title: 'Demo Track 1', artist: 'Local Artist', album: 'Demo Album', duration: 180, uri: null },
@@ -113,6 +114,7 @@ export default function App() {
 
   // ---------- Refs ----------
   const audioRef = useRef(null)
+  const jamSyncRef = useRef(null)
   const audioCtxRef = useRef(null)
   const eqFiltersRef = useRef(null)
   const fileInputRef = useRef(null)
@@ -215,13 +217,24 @@ export default function App() {
       audio.src = t.uri; setupEq(); audio.play().catch(() => {}); setPlaying(true)
       if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album })
     } else { setPlaying(true) }
-  }, [setupEq])
+    // Broadcast to jam if leader/admin
+    const sync = jamSyncRef.current
+    if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') {
+      sync.syncChangeTrack(t.id)
+      setTimeout(() => sync.syncPlay(t.id, 0), 100)
+    }
+  }, [setupEq, jamRole, jamMode])
 
   const togglePlay = useCallback(() => {
     const audio = audioRef.current
-    if (playing) { audio?.pause(); setPlaying(false) }
-    else { if (audio?.src) audio.play().catch(() => {}); setPlaying(true) }
-  }, [playing])
+    if (playing) { audio?.pause(); setPlaying(false)
+      const sync = jamSyncRef.current
+      if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncPause(audio?.currentTime || 0)
+    } else { if (audio?.src) audio.play().catch(() => {}); setPlaying(true)
+      const sync = jamSyncRef.current
+      if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncPlay(current?.id, audio?.currentTime || 0)
+    }
+  }, [playing, current, jamRole, jamMode])
 
   const nextTrack = useCallback(() => {
     const idx = tracks.findIndex(t => t.id === current?.id)
@@ -240,7 +253,9 @@ export default function App() {
     const t = ((e.clientX - r.left) / r.width) * (duration || current?.duration || 1)
     if (audioRef.current?.src) audioRef.current.currentTime = t
     setProgress(t)
-  }, [duration, current])
+    const sync = jamSyncRef.current
+    if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncSeek(t)
+  }, [duration, current, jamRole, jamMode])
 
   const toggleLike = useCallback((id) => {
     setLiked(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
@@ -269,6 +284,84 @@ export default function App() {
     reader.readAsDataURL(file)
     e.target.value = ''
   }, [saveProfile])
+
+  // ---------- Jam sync setup ----------
+  useEffect(() => {
+    if (jamMode === 'lobby' && jamCode) {
+      const role = jamRole
+      const sync = new JamSync(role, (msg) => {
+        // Only clients (non-leaders) apply incoming sync
+        if (role === 'member' || role === 'admin') {
+          const audio = audioRef.current
+          switch (msg.type) {
+            case 'play':
+              if (msg.trackId) {
+                const t = tracks.find(t => t.id === msg.trackId)
+                if (t) {
+                  setCurrent(t)
+                  if (audio && t.uri) { audio.src = t.uri; setupEq() }
+                }
+              }
+              if (audio && msg.position != null) audio.currentTime = msg.position
+              audio?.play().catch(() => {})
+              setPlaying(true)
+              break
+            case 'pause':
+              audio?.pause()
+              if (msg.position != null && audio) audio.currentTime = msg.position
+              setPlaying(false)
+              break
+            case 'seek':
+              if (audio && msg.position != null) audio.currentTime = msg.position
+              setProgress(msg.position || 0)
+              break
+            case 'changeTrack':
+              const t = tracks.find(t => t.id === msg.trackId)
+              if (t) {
+                setCurrent(t); setProgress(0)
+                if (audio && t.uri) { audio.src = t.uri; setupEq() }
+              }
+              break
+            case 'heartbeat':
+              if (audio && !audio.paused && msg.position != null) {
+                const now = Date.now()
+                const latency = (now - msg.serverTime) / 2
+                const expected = msg.position + latency / 1000
+                const drift = Math.abs(audio.currentTime - expected)
+                if (drift > 0.5) { audio.currentTime = expected; setProgress(expected) }
+              }
+              break
+            case 'state':
+              if (msg.trackId) {
+                const t = tracks.find(t => t.id === msg.trackId)
+                if (t) { setCurrent(t); if (audio && t.uri) { audio.src = t.uri; setupEq() } }
+              }
+              if (audio && msg.position != null) audio.currentTime = msg.position
+              if (msg.playing) { audio?.play().catch(() => {}); setPlaying(true) }
+              else { audio?.pause(); setPlaying(false) }
+              break
+            default: break
+          }
+        }
+      })
+      // Try BroadcastChannel first (works across tabs on same origin)
+      const bcOk = sync.initBroadcast(jamCode)
+      jamSyncRef.current = sync
+      // Start heartbeat for leaders/admins
+      if (role === 'leader' || role === 'admin') {
+        sync.startHeartbeat(() => ({
+          trackId: current?.id,
+          position: audioRef.current?.currentTime || 0,
+          playing,
+        }))
+      }
+      if (bcOk) flash('Jam sync active (local mode)')
+      return () => {
+        sync.destroy()
+        jamSyncRef.current = null
+      }
+    }
+  }, [jamMode, jamCode, jamRole])
 
   // ---------- Local scan ----------
   const scanLocal = useCallback(async () => {
@@ -532,6 +625,13 @@ export default function App() {
               </div>
             </div>
           </div>
+          <div className="info-card" style={{ marginTop: 8 }}>
+            <Zap size={18} />
+            <div>
+              <div className="ic-title">Test it now</div>
+              <div className="ic-sub">Open this app in two browser tabs. Create a jam in one, join with the code in the other. Playback syncs in real time via BroadcastChannel.</div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -553,7 +653,8 @@ export default function App() {
             <div className="lobby-code">{jamCode}</div>
             <div className="lobby-status">
               <span className={`status-dot ${jamConnected ? 'connected' : 'waiting'}`} />
-              {jamConnected ? 'Connected' : 'Waiting for peers…'}
+              {jamConnected ? 'Synced' : 'Waiting for peers…'}
+              {jamSyncRef.current && <span className="sync-badge">⚡ Live sync</span>}
             </div>
           </div>
 
