@@ -13,9 +13,10 @@ A Spotify-like music app with all premium features free: offline playback, local
 
 ### Clone the repo
 ```bash
-git clone <repo-url>
+git clone https://github.com/mftxzy/SpotifyClone.git
 cd SpotifyClone
 ```
+Friends: fork or clone from https://github.com/mftxzy/SpotifyClone.git (collaborator: Miv1x)
 
 ### Install dependencies
 ```bash
