@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from '
 import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2, AlertTriangle } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
-import { APP_VERSION, checkForUpdate, downloadAndInstall } from './updateService.js'
+import { APP_VERSION, checkForUpdate, downloadAndInstall, clearUpdateCache } from './updateService.js'
 
 // ---------- Error Boundary ----------
 class ErrorBoundary extends React.Component {
@@ -253,6 +253,7 @@ function AppContent() {
 
   const manualCheckUpdate = useCallback(async () => {
     setCheckingUpdate(true)
+    clearUpdateCache()
     try {
       const info = await checkForUpdate()
       if (info) { setUpdateInfo(info); flash('Update available: v' + info.version) }

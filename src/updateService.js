@@ -1,27 +1,60 @@
-// In-app update service — checks GitHub releases for new versions
+// In-app update service — checks for new versions
 export const APP_VERSION = '0.4.0'
-export const GITHUB_REPO = 'Miv1x/SpotifyClone'
+
+// Use raw.githubusercontent.com (higher rate limits than api.github.com)
+const VERSION_URL = 'https://raw.githubusercontent.com/Miv1x/SpotifyClone/main/version.json'
 
 export async function checkForUpdate() {
   try {
-    const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
-      headers: { 'Accept': 'application/vnd.github.v3+json' },
-    })
-    if (!res.ok) return null
-    const data = await res.json()
-    const latestTag = (data.tag_name || '').replace(/^v/, '')
-    const current = APP_VERSION
-    if (isNewer(latestTag, current)) {
-      // Find APK asset
-      const apkAsset = (data.assets || []).find(a => a.name.endsWith('.apk'))
-      return {
-        version: latestTag,
-        currentVersion: current,
-        releaseNotes: data.body || '',
-        downloadUrl: apkAsset?.browser_download_url || data.html_url,
-        publishedAt: data.published_at,
-      }
+    // Cache: only check once per 24 hours
+    const lastCheck = localStorage.getItem('lastUpdateCheck')
+    const cached = localStorage.getItem('cachedUpdateInfo')
+    const now = Date.now()
+    if (lastCheck && (now - parseInt(lastCheck)) < 24 * 60 * 60 * 1000) {
+      if (cached) return JSON.parse(cached)
+      return null
     }
+
+    const res = await fetch(VERSION_URL, { cache: 'no-store' })
+    if (!res.ok) {
+      // Fallback to GitHub releases API
+      const apiRes = await fetch('https://api.github.com/repos/Miv1x/SpotifyClone/releases/latest')
+      if (!apiRes.ok) return null
+      const data = await apiRes.json()
+      const latestTag = (data.tag_name || '').replace(/^v/, '')
+      if (isNewer(latestTag, APP_VERSION)) {
+        const apkAsset = (data.assets || []).find(a => a.name.endsWith('.apk'))
+        const info = {
+          version: latestTag,
+          currentVersion: APP_VERSION,
+          releaseNotes: data.body || '',
+          downloadUrl: apkAsset?.browser_download_url || data.html_url,
+          publishedAt: data.published_at,
+        }
+        localStorage.setItem('lastUpdateCheck', String(now))
+        localStorage.setItem('cachedUpdateInfo', JSON.stringify(info))
+        return info
+      }
+      localStorage.setItem('lastUpdateCheck', String(now))
+      localStorage.setItem('cachedUpdateInfo', 'null')
+      return null
+    }
+
+    const data = await res.json()
+    if (isNewer(data.version, APP_VERSION)) {
+      const info = {
+        version: data.version,
+        currentVersion: APP_VERSION,
+        releaseNotes: data.releaseNotes || '',
+        downloadUrl: data.downloadUrl || '',
+        publishedAt: data.publishedAt || '',
+      }
+      localStorage.setItem('lastUpdateCheck', String(now))
+      localStorage.setItem('cachedUpdateInfo', JSON.stringify(info))
+      return info
+    }
+    localStorage.setItem('lastUpdateCheck', String(now))
+    localStorage.setItem('cachedUpdateInfo', 'null')
     return null
   } catch (e) {
     console.warn('Update check failed', e)
@@ -46,7 +79,12 @@ export async function downloadAndInstall(downloadUrl, onProgress) {
   if (cap?.Plugins?.AppUpdater) {
     return await cap.Plugins.AppUpdater.downloadAndInstall({ url: downloadUrl })
   }
-  // Browser fallback: open download link
   window.open(downloadUrl, '_blank')
   return { status: 'opened' }
+}
+
+// Force re-check (clears cache)
+export function clearUpdateCache() {
+  localStorage.removeItem('lastUpdateCheck')
+  localStorage.removeItem('cachedUpdateInfo')
 }
