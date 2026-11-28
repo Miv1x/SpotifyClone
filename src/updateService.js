@@ -6,12 +6,16 @@ const VERSION_URL = 'https://raw.githubusercontent.com/Miv1x/SpotifyClone/main/v
 
 export async function checkForUpdate() {
   try {
-    // Cache: only check once per 24 hours
+    // Cache: only check once per hour (shorter for testing)
     const lastCheck = localStorage.getItem('lastUpdateCheck')
     const cached = localStorage.getItem('cachedUpdateInfo')
     const now = Date.now()
-    if (lastCheck && (now - parseInt(lastCheck)) < 24 * 60 * 60 * 1000) {
-      if (cached) return JSON.parse(cached)
+    if (lastCheck && (now - parseInt(lastCheck)) < 1 * 60 * 60 * 1000) {
+      if (cached && cached !== 'null') {
+        const parsed = JSON.parse(cached)
+        // Only return cached if version is actually newer
+        if (parsed && isNewer(parsed.version, APP_VERSION)) return parsed
+      }
       return null
     }
 
