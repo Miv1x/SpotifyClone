@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
-import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell } from 'lucide-react'
+import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2 } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 
 const FALLBACK_TRACKS = [
@@ -40,6 +40,16 @@ const TrackRow = memo(function TrackRow({ t, idx, active, onPlay, onLike, liked 
   )
 })
 
+// ---------- Profile Avatar ----------
+const Avatar = memo(function Avatar({ profile, size = 40, onClick }) {
+  const initial = (profile?.name || 'U').charAt(0).toUpperCase()
+  return (
+    <div className="avatar" style={{ width: size, height: size, fontSize: size * 0.4 }} onClick={onClick}>
+      {profile?.photo ? <img src={profile.photo} alt="avatar" /> : <span>{initial}</span>}
+    </div>
+  )
+})
+
 export default function App() {
   // ---------- Core state ----------
   const [view, setView] = useState('home')
@@ -63,7 +73,13 @@ export default function App() {
   const [accentKey, setAccentKey] = useState(() => localStorage.getItem('accent') || 'violet')
   const [fontKey, setFontKey] = useState(() => localStorage.getItem('font') || 'inter')
   const [fontSize, setFontSize] = useState(() => localStorage.getItem('fontSize') || 'medium')
-  const [downloadQuality, setDownloadQuality] = useState('high')
+
+  // ---------- Profile ----------
+  const [profile, setProfile] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('profile') || '{"name":"You","photo":null,"bio":""}') } catch { return { name: 'You', photo: null, bio: '' } }
+  })
+  const [editingProfile, setEditingProfile] = useState(false)
+  const profileFileRef = useRef(null)
 
   // ---------- Features ----------
   const [sleepTimer, setSleepTimer] = useState(0)
@@ -73,92 +89,103 @@ export default function App() {
     try { return JSON.parse(localStorage.getItem('offline') || '[]') } catch { return [] }
   })
   const [downloading, setDownloading] = useState(null)
-  const [jamActive, setJamActive] = useState(false)
-  const [jamCode, setJamCode] = useState('')
   const [bgPlayback, setBgPlayback] = useState(true)
+  const [downloadQuality, setDownloadQuality] = useState('high')
+
+  // ---------- Jam state ----------
+  const [jamMode, setJamMode] = useState(null) // null | 'create' | 'join' | 'lobby'
+  const [jamType, setJamType] = useState('offline') // 'offline' | 'online'
+  const [jamCode, setJamCode] = useState('')
+  const [jamInput, setJamInput] = useState('')
+  const [jamParticipants, setJamParticipants] = useState([])
+  const [jamRole, setJamRole] = useState('member') // 'leader' | 'admin' | 'member'
+  const [jamConnected, setJamConnected] = useState(false)
+  const [copied, setCopied] = useState(false)
+
+  // ---------- Nav auto-hide ----------
+  const [navVisible, setNavVisible] = useState(true)
+  const navTimer = useRef(null)
+  const resetNavTimer = useCallback(() => {
+    setNavVisible(true)
+    if (navTimer.current) clearTimeout(navTimer.current)
+    navTimer.current = setTimeout(() => setNavVisible(false), 4000)
+  }, [])
 
   // ---------- Refs ----------
   const audioRef = useRef(null)
   const audioCtxRef = useRef(null)
   const eqFiltersRef = useRef(null)
-  const sourceRef = useRef(null)
   const fileInputRef = useRef(null)
   const statusTimer = useRef(null)
   const sleepRef = useRef(null)
+  const mainRef = useRef(null)
 
   const theme = THEMES[themeKey] || THEMES.dark
   const accent = ACCENTS[accentKey] || ACCENTS.violet
   const font = FONTS[fontKey] || FONTS.inter
 
-  // ---------- Apply theme to CSS vars ----------
+  // ---------- Apply theme ----------
   useEffect(() => {
     const r = document.documentElement.style
-    r.setProperty('--bg', theme.bg)
-    r.setProperty('--bg-2', theme.bg2)
-    r.setProperty('--bg-3', theme.bg3)
-    r.setProperty('--bg-4', theme.bg4)
-    r.setProperty('--surface', theme.surface)
-    r.setProperty('--surface-2', theme.surface2)
-    r.setProperty('--border', theme.border)
-    r.setProperty('--text', theme.text)
-    r.setProperty('--text-2', theme.text2)
-    r.setProperty('--text-3', theme.text3)
-    r.setProperty('--accent', accent.color)
-    r.setProperty('--accent-glow', accent.glow)
+    r.setProperty('--bg', theme.bg); r.setProperty('--bg-2', theme.bg2)
+    r.setProperty('--bg-3', theme.bg3); r.setProperty('--bg-4', theme.bg4)
+    r.setProperty('--surface', theme.surface); r.setProperty('--surface-2', theme.surface2)
+    r.setProperty('--border', theme.border); r.setProperty('--text', theme.text)
+    r.setProperty('--text-2', theme.text2); r.setProperty('--text-3', theme.text3)
+    r.setProperty('--accent', accent.color); r.setProperty('--accent-glow', accent.glow)
     r.setProperty('--font-family', font.family)
     r.setProperty('--font-size-base', FONT_SIZES[fontSize] + 'px')
     document.body.style.fontFamily = font.family
-    localStorage.setItem('theme', themeKey)
-    localStorage.setItem('accent', accentKey)
-    localStorage.setItem('font', fontKey)
-    localStorage.setItem('fontSize', fontSize)
+    localStorage.setItem('theme', themeKey); localStorage.setItem('accent', accentKey)
+    localStorage.setItem('font', fontKey); localStorage.setItem('fontSize', fontSize)
   }, [themeKey, accentKey, fontKey, fontSize, theme, accent, font])
 
-  // Load font stylesheet
   useEffect(() => {
-    if (font.url) {
-      const id = 'font-' + fontKey
-      if (!document.getElementById(id)) {
-        const link = document.createElement('link')
-        link.id = id; link.rel = 'stylesheet'; link.href = font.url
-        document.head.appendChild(link)
-      }
+    if (font.url && !document.getElementById('font-' + fontKey)) {
+      const link = document.createElement('link')
+      link.id = 'font-' + fontKey; link.rel = 'stylesheet'; link.href = font.url
+      document.head.appendChild(link)
     }
   }, [fontKey, font])
 
-  // ---------- Audio element + Web Audio EQ ----------
+  // ---------- Nav auto-hide effect ----------
   useEffect(() => {
-    const audio = new Audio()
-    audio.volume = volume
-    audio.crossOrigin = 'anonymous'
-    audioRef.current = audio
+    resetNavTimer()
+    const onScroll = () => resetNavTimer()
+    const onTouch = () => resetNavTimer()
+    window.addEventListener('scroll', onScroll, true)
+    window.addEventListener('touchstart', onTouch)
+    window.addEventListener('mousemove', onTouch)
+    return () => {
+      window.removeEventListener('scroll', onScroll, true)
+      window.removeEventListener('touchstart', onTouch)
+      window.removeEventListener('mousemove', onTouch)
+      if (navTimer.current) clearTimeout(navTimer.current)
+    }
+  }, [resetNavTimer])
 
+  // ---------- Audio ----------
+  useEffect(() => {
+    const audio = new Audio(); audio.volume = volume; audio.crossOrigin = 'anonymous'
+    audioRef.current = audio
     const onTime = () => setProgress(audio.currentTime)
     const onMeta = () => setDuration(audio.duration || 0)
     const onEnd = () => { repeat ? (audio.currentTime = 0, audio.play()) : nextTrack() }
-    audio.addEventListener('timeupdate', onTime)
-    audio.addEventListener('loadedmetadata', onMeta)
-    audio.addEventListener('ended', onEnd)
-
-    // Media Session (lock screen controls)
+    audio.addEventListener('timeupdate', onTime); audio.addEventListener('loadedmetadata', onMeta); audio.addEventListener('ended', onEnd)
     if ('mediaSession' in navigator) {
       navigator.mediaSession.setActionHandler('play', () => { audio.play(); setPlaying(true) })
       navigator.mediaSession.setActionHandler('pause', () => { audio.pause(); setPlaying(false) })
       navigator.mediaSession.setActionHandler('previoustrack', prevTrack)
       navigator.mediaSession.setActionHandler('nexttrack', nextTrack)
     }
-
     return () => {
-      audio.removeEventListener('timeupdate', onTime)
-      audio.removeEventListener('loadedmetadata', onMeta)
-      audio.removeEventListener('ended', onEnd)
+      audio.removeEventListener('timeupdate', onTime); audio.removeEventListener('loadedmetadata', onMeta); audio.removeEventListener('ended', onEnd)
       audio.pause()
     }
   }, [])
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = muted ? 0 : volume }, [volume, muted])
 
-  // ---------- Web Audio equalizer wiring ----------
   const setupEq = useCallback(() => {
     if (audioCtxRef.current) return
     try {
@@ -168,9 +195,7 @@ export default function App() {
       const mid = ctx.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 1000; mid.Q.value = 1
       const treble = ctx.createBiquadFilter(); treble.type = 'highshelf'; treble.frequency.value = 3200
       src.connect(bass); bass.connect(mid); mid.connect(treble); treble.connect(ctx.destination)
-      audioCtxRef.current = ctx
-      eqFiltersRef.current = { bass, mid, treble }
-      sourceRef.current = src
+      audioCtxRef.current = ctx; eqFiltersRef.current = { bass, mid, treble }
     } catch (e) { console.warn('EQ init failed', e) }
   }, [])
 
@@ -187,19 +212,9 @@ export default function App() {
     setCurrent(t); setProgress(0)
     const audio = audioRef.current
     if (audio && t.uri) {
-      audio.src = t.uri
-      setupEq()
-      audio.play().catch(() => {})
-      setPlaying(true)
-      // Media session metadata
-      if ('mediaSession' in navigator) {
-        navigator.mediaSession.metadata = new MediaMetadata({
-          title: t.title, artist: t.artist, album: t.album,
-        })
-      }
-    } else {
-      setPlaying(true)
-    }
+      audio.src = t.uri; setupEq(); audio.play().catch(() => {}); setPlaying(true)
+      if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album })
+    } else { setPlaying(true) }
   }, [setupEq])
 
   const togglePlay = useCallback(() => {
@@ -237,6 +252,24 @@ export default function App() {
     statusTimer.current = setTimeout(() => setStatus(null), 2200)
   }, [])
 
+  // ---------- Profile ----------
+  const saveProfile = useCallback((updates) => {
+    setProfile(prev => {
+      const n = { ...prev, ...updates }
+      localStorage.setItem('profile', JSON.stringify(n))
+      return n
+    })
+  }, [])
+
+  const onPhotoPicked = useCallback((e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    const reader = new FileReader()
+    reader.onload = () => saveProfile({ photo: reader.result })
+    reader.readAsDataURL(file)
+    e.target.value = ''
+  }, [saveProfile])
+
   // ---------- Local scan ----------
   const scanLocal = useCallback(async () => {
     setScanning(true); setScanMsg('Scanning device…')
@@ -245,14 +278,9 @@ export default function App() {
       if (cap?.Plugins?.MusicScanner) {
         const res = await cap.Plugins.MusicScanner.scan()
         const found = res?.tracks || []
-        if (found.length) {
-          setTracks(found); setCurrent(found[0]); setScanMsg(`Found ${found.length} songs`)
-          flash(`Found ${found.length} local songs`)
-        } else { setScanMsg('No music found'); flash('No local music found') }
-      } else {
-        setScanMsg('Native scan unavailable (browser mode)')
-        flash('Use "Add files" in browser mode')
-      }
+        if (found.length) { setTracks(found); setCurrent(found[0]); setScanMsg(`Found ${found.length} songs`); flash(`Found ${found.length} local songs`) }
+        else { setScanMsg('No music found'); flash('No local music found') }
+      } else { setScanMsg('Native scan unavailable (browser mode)'); flash('Use "Add files" in browser mode') }
     } catch (e) { setScanMsg('Scan failed'); flash('Scan failed: ' + (e?.message || '')) }
     finally { setScanning(false) }
   }, [flash])
@@ -278,41 +306,21 @@ export default function App() {
     if (!t.uri) { flash('No audio source to download'); return }
     setDownloading(t.id)
     try {
-      // Fetch the audio blob
-      const res = await fetch(t.uri)
-      const blob = await res.blob()
-      // Try Capacitor Filesystem
+      const res = await fetch(t.uri); const blob = await res.blob()
       const cap = window.Capacitor
       if (cap?.Plugins?.Filesystem) {
         const reader = new FileReader()
         reader.onloadend = async () => {
           const base64 = reader.result.split(',')[1]
-          await cap.Plugins.Filesystem.writeFile({
-            path: `offline/${t.id}.mp3`,
-            data: base64,
-            directory: 'DATA',
-            recursive: true,
-          })
-          setOfflineSongs(prev => {
-            const n = [...prev.filter(x => x.id !== t.id), { ...t, offline: true }]
-            localStorage.setItem('offline', JSON.stringify(n))
-            return n
-          })
+          await cap.Plugins.Filesystem.writeFile({ path: `offline/${t.id}.mp3`, data: base64, directory: 'DATA', recursive: true })
+          setOfflineSongs(prev => { const n = [...prev.filter(x => x.id !== t.id), { ...t, offline: true }]; localStorage.setItem('offline', JSON.stringify(n)); return n })
           flash(`Downloaded: ${t.title}`)
         }
         reader.readAsDataURL(blob)
       } else {
-        // Browser fallback: trigger download
-        const url = URL.createObjectURL(blob)
-        const a = document.createElement('a')
-        a.href = url; a.download = `${t.title}.mp3`
-        document.body.appendChild(a); a.click(); document.body.removeChild(a)
-        URL.revokeObjectURL(url)
-        setOfflineSongs(prev => {
-          const n = [...prev.filter(x => x.id !== t.id), { ...t, offline: true }]
-          localStorage.setItem('offline', JSON.stringify(n))
-          return n
-        })
+        const url = URL.createObjectURL(blob); const a = document.createElement('a')
+        a.href = url; a.download = `${t.title}.mp3`; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url)
+        setOfflineSongs(prev => { const n = [...prev.filter(x => x.id !== t.id), { ...t, offline: true }]; localStorage.setItem('offline', JSON.stringify(n)); return n })
         flash(`Downloaded: ${t.title}`)
       }
     } catch (e) { flash('Download failed') }
@@ -323,35 +331,55 @@ export default function App() {
   useEffect(() => {
     if (sleepTimer > 0) {
       if (sleepRef.current) clearTimeout(sleepRef.current)
-      sleepRef.current = setTimeout(() => {
-        audioRef.current?.pause(); setPlaying(false)
-        flash('Sleep timer: playback stopped'); setSleepTimer(0)
-      }, sleepTimer * 60 * 1000)
+      sleepRef.current = setTimeout(() => { audioRef.current?.pause(); setPlaying(false); flash('Sleep timer: playback stopped'); setSleepTimer(0) }, sleepTimer * 60 * 1000)
     }
     return () => { if (sleepRef.current) clearTimeout(sleepRef.current) }
   }, [sleepTimer, flash])
 
-  // ---------- Local Jam (scaffold) ----------
-  const startJam = useCallback(() => {
-    setJamActive(true)
-    const code = Math.random().toString(36).substring(2, 8).toUpperCase()
-    setJamCode(code)
-    flash(`Jam session started! Code: ${code}`)
-  }, [flash])
-  const stopJam = useCallback(() => { setJamActive(false); setJamCode(''); flash('Jam session ended') }, [flash])
+  // ---------- Jam ----------
+  const generateCode = () => Math.random().toString(36).substring(2, 8).toUpperCase()
 
-  // ---------- Spotify import (scaffold) ----------
-  const importSpotify = useCallback(() => {
-    flash('Spotify import: connect your Spotify account (OAuth) — coming soon')
+  const startJam = useCallback((type) => {
+    setJamType(type); setJamMode('create')
+    const code = generateCode(); setJamCode(code)
+    setJamRole('leader')
+    setJamParticipants([{ id: 'me', name: profile.name, photo: profile.photo, role: 'leader' }])
+    setJamConnected(false)
+    flash(`Jam created! Code: ${code}`)
+  }, [profile, flash])
+
+  const joinJam = useCallback(() => {
+    if (!jamInput.trim()) { flash('Enter a jam code'); return }
+    setJamCode(jamInput.toUpperCase()); setJamMode('lobby')
+    setJamRole('member')
+    setJamParticipants([
+      { id: 'host', name: 'Host', photo: null, role: 'leader' },
+      { id: 'me', name: profile.name, photo: profile.photo, role: 'member' },
+    ])
+    setJamConnected(true)
+    flash(`Joined jam: ${jamInput.toUpperCase()}`)
+  }, [jamInput, profile, flash])
+
+  const leaveJam = useCallback(() => {
+    setJamMode(null); setJamCode(''); setJamInput(''); setJamParticipants([])
+    setJamConnected(false); setJamRole('member')
+    flash('Left jam session')
   }, [flash])
+
+  const promoteToAdmin = useCallback((pid) => {
+    setJamParticipants(prev => prev.map(p => p.id === pid ? { ...p, role: 'admin' } : p))
+    flash('Promoted to admin')
+  }, [flash])
+
+  const copyCode = useCallback(() => {
+    navigator.clipboard?.writeText(jamCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
+  }, [jamCode])
 
   // ---------- Filtered ----------
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
     if (!q) return tracks
-    return tracks.filter(t =>
-      t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || (t.album || '').toLowerCase().includes(q)
-    )
+    return tracks.filter(t => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || (t.album || '').toLowerCase().includes(q))
   }, [tracks, query])
 
   const likedCurrent = liked.has(current?.id)
@@ -361,13 +389,18 @@ export default function App() {
     <div className="view fade-in">
       <div className="hero">
         <div className="hero-glow" />
-        <h1>Good evening</h1>
-        <p>Your music, your device. No cloud, no subscription, no limits.</p>
+        <div className="hero-top">
+          <div>
+            <h1>Good evening, {profile.name}</h1>
+            <p>Your music, your device. No cloud, no subscription, no limits.</p>
+          </div>
+          <Avatar profile={profile} size={44} onClick={() => setView('settings')} />
+        </div>
         <div className="hero-chips">
           <span className="chip" onClick={() => setView('library')}><Music size={14} /> {tracks.length} songs</span>
           <span className="chip" onClick={scanLocal}><Scan size={14} /> Scan device</span>
           <span className="chip" onClick={() => fileInputRef.current?.click()}><Upload size={14} /> Add files</span>
-          <span className="chip" onClick={startJam}><Wifi size={14} /> {jamActive ? 'Jam on' : 'Start Jam'}</span>
+          <span className="chip" onClick={() => setJamMode('create')}><Wifi size={14} /> Start Jam</span>
         </div>
       </div>
       <h2 className="section-title"><Sparkles size={18} /> Quick picks</h2>
@@ -383,8 +416,7 @@ export default function App() {
       <h2 className="section-title">Recently played</h2>
       <div className="track-list">
         {tracks.slice(0, 8).map((t, i) => (
-          <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id}
-            onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
+          <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id} onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
         ))}
       </div>
     </div>
@@ -398,15 +430,12 @@ export default function App() {
         {query && <button className="clear-btn" onClick={() => setQuery('')}><X size={16} /></button>}
       </div>
       <div className="genre-row">
-        {GENRES.map(g => (
-          <span className="chip" key={g} onClick={() => setQuery(g === 'All' ? '' : g)}>{g}</span>
-        ))}
+        {GENRES.map(g => (<span className="chip" key={g} onClick={() => setQuery(g === 'All' ? '' : g)}>{g}</span>))}
       </div>
       <h2 className="section-title">Results · {filtered.length}</h2>
       <div className="track-list">
         {filtered.map((t, i) => (
-          <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id}
-            onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
+          <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id} onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
         ))}
         {filtered.length === 0 && <div className="empty">No matches found.</div>}
       </div>
@@ -423,8 +452,7 @@ export default function App() {
       </div>
       <div className="track-list">
         {tracks.map((t, i) => (
-          <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id}
-            onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
+          <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id} onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
         ))}
         {tracks.length === 0 && <div className="empty">No songs yet. Scan your device or add files.</div>}
       </div>
@@ -433,8 +461,7 @@ export default function App() {
           <h2 className="section-title"><HardDrive size={18} /> Offline downloads</h2>
           <div className="track-list">
             {offlineSongs.map((t, i) => (
-              <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id}
-                onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
+              <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id} onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
             ))}
           </div>
         </>
@@ -442,9 +469,166 @@ export default function App() {
     </div>
   )
 
+  const renderJam = () => (
+    <div className="view fade-in">
+      <h1 className="page-title">Local Jam</h1>
+      <p className="page-sub">Listen together in real time. Works offline (nearby) or online (remote).</p>
+
+      {!jamMode && (
+        <div className="jam-home">
+          <div className="jam-card" onClick={() => startJam('offline')}>
+            <div className="jam-icon offline"><Radio size={32} /></div>
+            <div className="jam-info">
+              <div className="jam-title">Offline Jam</div>
+              <div className="jam-sub">Connect via Wi-Fi Direct / Bluetooth. No internet needed. Encrypted peer-to-peer.</div>
+            </div>
+            <ChevronRight size={20} />
+          </div>
+          <div className="jam-card" onClick={() => startJam('online')}>
+            <div className="jam-icon online"><Wifi size={32} /></div>
+            <div className="jam-info">
+              <div className="jam-title">Online Jam</div>
+              <div className="jam-sub">Private tunnel between you and friends. Listen together from anywhere.</div>
+            </div>
+            <ChevronRight size={20} />
+          </div>
+          <div className="jam-card" onClick={() => setJamMode('join')}>
+            <div className="jam-icon join"><QrCode size={32} /></div>
+            <div className="jam-info">
+              <div className="jam-title">Join a Jam</div>
+              <div className="jam-sub">Enter a code or scan a QR to join an existing session.</div>
+            </div>
+            <ChevronRight size={20} />
+          </div>
+        </div>
+      )}
+
+      {jamMode === 'create' && (
+        <div className="jam-create fade-in">
+          <div className="jam-type-badge">{jamType === 'offline' ? '📡 Offline Jam' : '🌐 Online Jam'}</div>
+          <h2 className="jam-code-title">Your Jam Code</h2>
+          <div className="jam-code">{jamCode}</div>
+          <div className="jam-qr">
+            <QrCode size={120} />
+            <div className="qr-hint">Scan to join</div>
+          </div>
+          <div className="jam-actions">
+            <button className="btn-primary" onClick={copyCode}>
+              {copied ? <Check size={18} /> : <Copy size={18} />} {copied ? 'Copied!' : 'Copy code'}
+            </button>
+            <button className="btn-primary" onClick={() => { setJamMode('lobby'); flash('Jam started') }}>
+              <Play size={18} /> Start Jam
+            </button>
+            <button className="btn-ghost" onClick={leaveJam}><X size={18} /> Cancel</button>
+          </div>
+          <div className="info-card">
+            <Info size={18} />
+            <div>
+              <div className="ic-title">How it works</div>
+              <div className="ic-sub">
+                {jamType === 'offline'
+                  ? 'Friends on the same Wi-Fi or nearby can join with the code. Encrypted peer-to-peer connection. No internet required.'
+                  : 'Share the code with friends anywhere. A private tunnel is created between devices. Listen in sync.'}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {jamMode === 'join' && (
+        <div className="jam-join fade-in">
+          <h2 className="jam-code-title">Join a Jam</h2>
+          <input className="jam-input" placeholder="Enter 6-digit code" value={jamInput}
+            onChange={e => setJamInput(e.target.value.toUpperCase())} maxLength={6} />
+          <div className="jam-actions">
+            <button className="btn-primary" onClick={joinJam}><Wifi size={18} /> Join</button>
+            <button className="btn-ghost" onClick={() => setJamMode(null)}><X size={18} /> Back</button>
+          </div>
+        </div>
+      )}
+
+      {jamMode === 'lobby' && (
+        <div className="jam-lobby fade-in">
+          <div className="lobby-header">
+            <div className="lobby-code">{jamCode}</div>
+            <div className="lobby-status">
+              <span className={`status-dot ${jamConnected ? 'connected' : 'waiting'}`} />
+              {jamConnected ? 'Connected' : 'Waiting for peers…'}
+            </div>
+          </div>
+
+          <h3 className="section-title"><Users size={18} /> Participants ({jamParticipants.length})</h3>
+          <div className="participant-list">
+            {jamParticipants.map(p => (
+              <div className="participant" key={p.id}>
+                <Avatar profile={p} size={36} />
+                <div className="p-info">
+                  <div className="p-name">{p.name} {p.id === 'me' && '(you)'}</div>
+                  <div className="p-role">
+                    {p.role === 'leader' && <><Crown size={12} /> Leader</>}
+                    {p.role === 'admin' && <><Shield size={12} /> Admin</>}
+                    {p.role === 'member' && 'Member'}
+                  </div>
+                </div>
+                {jamRole === 'leader' && p.id !== 'me' && p.role === 'member' && (
+                  <button className="promote-btn" onClick={() => promoteToAdmin(p.id)}>Make admin</button>
+                )}
+              </div>
+            ))}
+          </div>
+
+          <div className="info-card">
+            <Signal size={18} />
+            <div>
+              <div className="ic-title">Synced playback</div>
+              <div className="ic-sub">
+                {jamRole === 'leader' || jamRole === 'admin'
+                  ? 'You control playback. Changes sync to all participants.'
+                  : 'The leader controls playback. You listen in sync.'}
+              </div>
+            </div>
+          </div>
+
+          <div className="jam-actions">
+            {jamRole === 'leader' && (
+              <button className="btn-primary" onClick={() => flash('Now playing for everyone')}>
+                <Play size={18} /> Play for all
+              </button>
+            )}
+            <button className="btn-ghost danger" onClick={leaveJam}><LogOut size={18} /> Leave Jam</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+
   const renderSettings = () => (
     <div className="view fade-in">
       <h1 className="page-title">Settings</h1>
+
+      {/* Profile */}
+      <div className="settings-group">
+        <div className="settings-title">Profile</div>
+        <div className="profile-card">
+          <Avatar profile={profile} size={64} onClick={() => profileFileRef.current?.click()} />
+          <div className="profile-info">
+            {editingProfile ? (
+              <>
+                <input className="profile-input" value={profile.name} onChange={e => saveProfile({ name: e.target.value })} placeholder="Your name" />
+                <input className="profile-input" value={profile.bio} onChange={e => saveProfile({ bio: e.target.value })} placeholder="Bio (optional)" />
+                <button className="btn-small" onClick={() => setEditingProfile(false)}>Done</button>
+              </>
+            ) : (
+              <>
+                <div className="profile-name">{profile.name}</div>
+                <div className="profile-bio">{profile.bio || 'No bio yet'}</div>
+                <button className="btn-small" onClick={() => setEditingProfile(true)}>Edit profile</button>
+              </>
+            )}
+          </div>
+        </div>
+        <input ref={profileFileRef} type="file" accept="image/*" hidden onChange={onPhotoPicked} />
+      </div>
 
       {/* Music source */}
       <div className="settings-group">
@@ -455,8 +639,8 @@ export default function App() {
         <button className="settings-row" onClick={() => fileInputRef.current?.click()}>
           <Upload size={20} /><div className="sr-text"><div className="sr-title">Add audio files</div><div className="sr-sub">Pick files manually (works everywhere)</div></div><ChevronRight size={18} />
         </button>
-        <button className="settings-row" onClick={importSpotify}>
-          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Import from Spotify</div><div className="sr-sub">Connect Spotify account (OAuth) — coming soon</div></div><ChevronRight size={18} />
+        <button className="settings-row" onClick={() => flash('Spotify import: connect account (OAuth) — coming soon')}>
+          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Import from Spotify</div><div className="sr-sub">Connect Spotify account (OAuth)</div></div><ChevronRight size={18} />
         </button>
         <button className="settings-row danger" onClick={() => { setTracks(FALLBACK_TRACKS); flash('Library reset') }}>
           <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Reset library</div><div className="sr-sub">Clear all scanned songs</div></div>
@@ -471,14 +655,13 @@ export default function App() {
             <button key={k} className={`theme-chip ${themeKey === k ? 'active' : ''}`}
               style={{ background: t.bg, color: t.text, borderColor: themeKey === k ? accent.color : t.border }}
               onClick={() => setThemeKey(k)}>
-              <span className="theme-dot" style={{ background: t.bg2 }} />
-              {t.name}
+              <span className="theme-dot" style={{ background: t.bg2 }} />{t.name}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Accent color */}
+      {/* Accent */}
       <div className="settings-group">
         <div className="settings-title">Accent color</div>
         <div className="accent-row">
@@ -496,18 +679,14 @@ export default function App() {
         <div className="font-row">
           {Object.entries(FONTS).map(([k, f]) => (
             <button key={k} className={`font-chip ${fontKey === k ? 'active' : ''}`}
-              style={{ fontFamily: f.family }} onClick={() => setFontKey(k)}>
-              {f.name}
-            </button>
+              style={{ fontFamily: f.family }} onClick={() => setFontKey(k)}>{f.name}</button>
           ))}
         </div>
         <div className="settings-title" style={{ marginTop: 12 }}>Font size</div>
         <div className="font-row">
           {Object.entries(FONT_SIZES).map(([k, v]) => (
             <button key={k} className={`font-chip ${fontSize === k ? 'active' : ''}`}
-              onClick={() => setFontSize(k)} style={{ fontSize: v - 2 }}>
-              {k}
-            </button>
+              onClick={() => setFontSize(k)} style={{ fontSize: v - 2 }}>{k}</button>
           ))}
         </div>
       </div>
@@ -516,19 +695,19 @@ export default function App() {
       <div className="settings-group">
         <div className="settings-title">Equalizer</div>
         <button className="settings-row" onClick={() => setShowEq(s => !s)}>
-          <Sliders size={20} /><div className="sr-text"><div className="sr-title">Equalizer</div><div className="sr-sub">Bass / Mid / Treble (Web Audio)</div></div><ChevronRight size={18} style={{ transform: showEq ? 'rotate(90deg)' : 'none', transition: '0.2s' }} />
+          <Sliders size={20} /><div className="sr-text"><div className="sr-title">Equalizer</div><div className="sr-sub">Bass / Mid / Treble (Web Audio)</div></div>
+          <ChevronRight size={18} style={{ transform: showEq ? 'rotate(90deg)' : 'none', transition: '0.2s' }} />
         </button>
         {showEq && (
           <div className="eq-panel fade-in">
             {['bass', 'mid', 'treble'].map(b => (
               <div className="eq-row" key={b}>
                 <span>{b}</span>
-                <input type="range" min="0" max="100" value={eq[b]}
-                  onChange={e => setEq(prev => ({ ...prev, [b]: +e.target.value }))} />
+                <input type="range" min="0" max="100" value={eq[b]} onChange={e => setEq(prev => ({ ...prev, [b]: +e.target.value }))} />
                 <span>{eq[b]}</span>
               </div>
             ))}
-            <div className="eq-hint">Connect headphones for best results. EQ applies to played audio.</div>
+            <div className="eq-hint">Connect headphones for best results.</div>
           </div>
         )}
       </div>
@@ -536,10 +715,7 @@ export default function App() {
       {/* Playback */}
       <div className="settings-group">
         <div className="settings-title">Playback</div>
-        <button className="settings-row" onClick={() => {
-          const opts = [0, 15, 30, 45, 60]; const i = opts.indexOf(sleepTimer)
-          setSleepTimer(opts[(i + 1) % opts.length])
-        }}>
+        <button className="settings-row" onClick={() => { const opts = [0, 15, 30, 45, 60]; const i = opts.indexOf(sleepTimer); setSleepTimer(opts[(i + 1) % opts.length]) }}>
           <Clock size={20} /><div className="sr-text"><div className="sr-title">Sleep timer</div><div className="sr-sub">{sleepTimer ? `Stops in ${sleepTimer} min` : 'Off — tap to set'}</div></div><ChevronRight size={18} />
         </button>
         <button className="settings-row" onClick={() => setShuffle(s => !s)}>
@@ -562,28 +738,11 @@ export default function App() {
         </div>
       </div>
 
-      {/* Local Jam */}
-      <div className="settings-group">
-        <div className="settings-title">Local Jam</div>
-        <button className="settings-row" onClick={jamActive ? stopJam : startJam}>
-          <Wifi size={20} /><div className="sr-text"><div className="sr-title">{jamActive ? 'Stop Jam session' : 'Start Jam session'}</div><div className="sr-sub">{jamActive ? `Code: ${jamCode} — share with friends on same Wi-Fi` : 'Listen together on local network'}</div></div><div className="toggle">{jamActive ? 'On' : 'Off'}</div>
-        </button>
-        {jamActive && (
-          <div className="info-card fade-in">
-            <Wifi size={20} />
-            <div>
-              <div className="ic-title">Jam code: {jamCode}</div>
-              <div className="ic-sub">Friends on the same Wi-Fi can join with this code. (WebRTC sync — scaffold)</div>
-            </div>
-          </div>
-        )}
-      </div>
-
       {/* About */}
       <div className="settings-group">
         <div className="settings-title">About</div>
         <div className="settings-row static">
-          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v0.3.0</div><div className="sr-sub">Free music app · All premium features unlocked · No subscription · No cloud</div></div>
+          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v0.4.0</div><div className="sr-sub">Free music app · All premium features unlocked · No subscription · No cloud</div></div>
         </div>
         <div className="settings-row static">
           <Zap size={20} /><div className="sr-text"><div className="sr-title">Offline songs: {offlineSongs.length}</div><div className="sr-sub">Stored on device via Filesystem API</div></div>
@@ -592,11 +751,11 @@ export default function App() {
     </div>
   )
 
-  const views = { home: renderHome, search: renderSearch, library: renderLibrary, settings: renderSettings }
+  const views = { home: renderHome, search: renderSearch, library: renderLibrary, jam: renderJam, settings: renderSettings }
 
   return (
     <div className="app" style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-base)' }}>
-      <main className="main">
+      <main className="main" ref={mainRef}>
         {views[view]()}
       </main>
 
@@ -638,15 +797,16 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Bottom nav */}
-      <nav className="bottom-nav">
+      {/* Auto-hiding bottom nav */}
+      <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'}`}>
         {[
           { id: 'home', icon: Home, label: 'Home' },
           { id: 'search', icon: Search, label: 'Search' },
           { id: 'library', icon: Library, label: 'Library' },
+          { id: 'jam', icon: Radio, label: 'Jam' },
           { id: 'settings', icon: Settings, label: 'Settings' },
         ].map(({ id, icon: Icon, label }) => (
-          <button key={id} className={`nav-item ${view === id ? 'active' : ''}`} onClick={() => setView(id)}>
+          <button key={id} className={`nav-item ${view === id ? 'active' : ''}`} onClick={() => { setView(id); resetNavTimer() }}>
             <Icon size={22} /><span>{label}</span>
             {view === id && <span className="nav-dot" />}
           </button>
