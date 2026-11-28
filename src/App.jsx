@@ -111,6 +111,7 @@ function AppContent() {
   // ---------- Features ----------
   const [sleepTimer, setSleepTimer] = useState(0)
   const [showEq, setShowEq] = useState(false)
+  const [expandedSections, setExpandedSections] = useState(() => new Set(['profile', 'music']))
   const [eq, setEq] = useState({ bass: 50, mid: 50, treble: 50 })
   const [offlineSongs, setOfflineSongs] = useState(() => {
     try { return JSON.parse(localStorage.getItem('offline') || '[]') } catch { return [] }
@@ -133,6 +134,13 @@ function AppContent() {
   const [updateInfo, setUpdateInfo] = useState(null)
   const [checkingUpdate, setCheckingUpdate] = useState(false)
   const [downloadingUpdate, setDownloadingUpdate] = useState(false)
+
+  // ---------- Flash helper (defined early to avoid TDZ) ----------
+  const flash = useCallback((msg) => {
+    setStatus(msg)
+    if (statusTimer.current) clearTimeout(statusTimer.current)
+    statusTimer.current = setTimeout(() => setStatus(null), 2200)
+  }, [])
 
   // ---------- Nav auto-hide ----------
   const [navVisible, setNavVisible] = useState(true)
@@ -322,12 +330,6 @@ function AppContent() {
 
   const toggleLike = useCallback((id) => {
     setLiked(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
-  }, [])
-
-  const flash = useCallback((msg) => {
-    setStatus(msg)
-    if (statusTimer.current) clearTimeout(statusTimer.current)
-    statusTimer.current = setTimeout(() => setStatus(null), 2200)
   }, [])
 
   // ---------- Profile ----------
