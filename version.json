@@ -1,6 +1,6 @@
 {
-  "version": "0.5.6",
-  "releaseNotes": "v0.5.6: Fixed jam sync, auto-update, data persistence, profile photo, 20+ themes, WiFi Direct offline jam, PeerJS online jam, animations, languages, debug menu",
-  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.6/app-debug.apk",
+  "version": "0.5.7",
+  "releaseNotes": "v0.5.7: Fixed auto-update, version display, jam sync, data persistence, profile photo, 20+ themes, WiFi Direct, PeerJS online jam",
+  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.7/app-debug.apk",
   "publishedAt": "2026-11-28"
 }
