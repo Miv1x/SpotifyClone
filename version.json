@@ -1,6 +1,6 @@
 {
-  "version": "0.5.0",
-  "releaseNotes": "New: Customization tab with RGB accent color, Dynamic Island nav style, glass effect toggle, greeting overlay, offline jam sync, auto-update, profile system, equalizer, sleep timer",
-  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.0/app-debug.apk",
+  "version": "0.5.1",
+  "releaseNotes": "v0.5.1: Fixed auto-update download, added customization tab, Dynamic Island nav, glass effect, greeting overlay, removed demo tracks, duration detection, data persistence",
+  "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.1/app-debug.apk",
   "publishedAt": "2026-11-28"
 }
