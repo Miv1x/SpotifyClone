@@ -9,5 +9,6 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         registerPlugin(MusicScannerPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
+        registerPlugin(WifiDirectPlugin.class);
     }
 }

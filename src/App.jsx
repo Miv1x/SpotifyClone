@@ -340,6 +340,11 @@ function AppContent() {
       sync.syncChangeTrack(t.id)
       setTimeout(() => sync.syncPlay(t.id, 0), 100)
     }
+    // Also send via WiFi Direct
+    if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) {
+      sendJamSync({ type: 'changeTrack', trackId: t.id })
+      setTimeout(() => sendJamSync({ type: 'play', trackId: t.id, position: 0 }), 100)
+    }
   }, [setupEq, jamRole, jamMode])
 
   const togglePlay = useCallback(() => {
@@ -347,9 +352,11 @@ function AppContent() {
     if (playing) { audio?.pause(); setPlaying(false)
       const sync = jamSyncRef.current
       if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncPause(audio?.currentTime || 0)
+      if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) sendJamSync({ type: 'pause', position: audio?.currentTime || 0 })
     } else { if (audio?.src) audio.play().catch(() => {}); setPlaying(true)
       const sync = jamSyncRef.current
       if (sync && (jamRole === 'leader' || jamRole === 'admin') && jamMode === 'lobby') sync.syncPlay(current?.id, audio?.currentTime || 0)
+      if (jamMode === 'lobby' && (jamRole === 'leader' || jamRole === 'admin')) sendJamSync({ type: 'play', trackId: current?.id, position: audio?.currentTime || 0 })
     }
   }, [playing, current, jamRole, jamMode])
 
@@ -613,6 +620,66 @@ function AppContent() {
     navigator.clipboard?.writeText(jamCode).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000) })
   }, [jamCode])
 
+  // ---------- WiFi Direct (offline jam) ----------
+  const scanWifiPeers = useCallback(async () => {
+    const cap = window.Capacitor
+    if (!cap?.Plugins?.WifiDirect) {
+      flash('WiFi Direct not available (browser mode). Use two tabs to test.')
+      return
+    }
+    try {
+      const res = await cap.Plugins.WifiDirect.discoverPeers()
+      flash(`Found ${res.count} nearby devices`)
+    } catch (e) {
+      flash('WiFi Direct scan failed: ' + (e?.message || ''))
+    }
+  }, [flash])
+
+  const connectToPeer = useCallback(async (address) => {
+    const cap = window.Capacitor
+    if (!cap?.Plugins?.WifiDirect) return
+    try {
+      const res = await cap.Plugins.WifiDirect.connect({ address })
+      setJamConnected(true)
+      flash('Connected! You can now sync playback.')
+      // Listen for messages
+      cap.Plugins.WifiDirect.addListener('jamMessage', (data) => {
+        try {
+          const msg = JSON.parse(data.message)
+          const audio = audioRef.current
+          if (msg.type === 'play') {
+            if (msg.trackId) {
+              const t = tracks.find(t => t.id === msg.trackId)
+              if (t) { setCurrent(t); if (audio && t.uri) audio.src = t.uri }
+            }
+            if (audio && msg.position != null) audio.currentTime = msg.position
+            audio?.play().catch(() => {})
+            setPlaying(true)
+          } else if (msg.type === 'pause') {
+            audio?.pause()
+            if (msg.position != null && audio) audio.currentTime = msg.position
+            setPlaying(false)
+          } else if (msg.type === 'seek') {
+            if (audio && msg.position != null) audio.currentTime = msg.position
+            setProgress(msg.position || 0)
+          } else if (msg.type === 'changeTrack') {
+            const t = tracks.find(t => t.id === msg.trackId)
+            if (t) { setCurrent(t); setProgress(0); if (audio && t.uri) audio.src = t.uri }
+          }
+        } catch (e) { console.warn('Jam message parse error', e) }
+      })
+    } catch (e) {
+      flash('Connection failed: ' + (e?.message || ''))
+    }
+  }, [tracks, flash])
+
+  const sendJamSync = useCallback((msg) => {
+    const cap = window.Capacitor
+    if (cap?.Plugins?.WifiDirect) {
+      cap.Plugins.WifiDirect.sendMessage({ message: JSON.stringify(msg) }).catch(() => {})
+    }
+  }, [])
+
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
     if (!q) return tracks
@@ -738,8 +805,14 @@ function AppContent() {
           </div>
           <div className="info-card">
             <Info size={18} />
-            <div><div className="ic-title">How it works</div><div className="ic-sub">{jamType === 'offline' ? 'Friends on the same Wi-Fi or nearby can join with the code. Encrypted peer-to-peer connection. No internet required.' : 'Share the code with friends anywhere. A private tunnel is created between devices. Listen in sync.'}</div></div>
+            <div><div className="ic-title">How it works</div><div className="ic-sub">{jamType === 'offline' ? 'Friends nearby can join with the code. Encrypted peer-to-peer via WiFi Direct. No internet required.' : 'Share the code with friends anywhere. A private tunnel is created between devices. Listen in sync.'}</div></div>
           </div>
+          {jamType === 'offline' && (
+            <div className="info-card" style={{ marginTop: 8 }}>
+              <Radio size={18} />
+              <div><div className="ic-title">Offline mode</div><div className="ic-sub">Uses WiFi Direct to connect devices directly. No router or internet needed. Both devices must have WiFi enabled.</div></div>
+            </div>
+          )}
           <div className="info-card" style={{ marginTop: 8 }}>
             <Zap size={18} />
             <div><div className="ic-title">Test it now</div><div className="ic-sub">Open this app in two browser tabs. Create a jam in one, join with the code in the other. Playback syncs in real time via BroadcastChannel.</div></div>
