@@ -1,11 +1,26 @@
 // In-app update service — checks for new versions
+// APP_VERSION is the fallback for browser mode. On Android, the version is read from the APK automatically.
 export const APP_VERSION = '0.5.7'
+
+// Get the actual app version (from native plugin on Android, fallback to APP_VERSION in browser)
+export async function getAppVersion() {
+  const cap = window.Capacitor
+  if (cap?.Plugins?.AppInfo) {
+    try {
+      const info = await cap.Plugins.AppInfo.getVersion()
+      if (info?.version) return info.version
+    } catch (e) { console.warn('AppInfo failed', e) }
+  }
+  return APP_VERSION
+}
 
 const VERSION_URL = 'https://raw.githubusercontent.com/Miv1x/SpotifyClone/main/version.json'
 const RELEASES_URL = 'https://api.github.com/repos/Miv1x/SpotifyClone/releases'
 
 export async function checkForUpdate() {
   try {
+    const currentVersion = await getAppVersion()
+
     // Cache: only check once per hour
     const lastCheck = localStorage.getItem('lastUpdateCheck')
     const cached = localStorage.getItem('cachedUpdateInfo')
@@ -13,7 +28,7 @@ export async function checkForUpdate() {
     if (lastCheck && (now - parseInt(lastCheck)) < 1 * 60 * 60 * 1000) {
       if (cached && cached !== 'null') {
         const parsed = JSON.parse(cached)
-        if (parsed && isNewer(parsed.version, APP_VERSION)) return parsed
+        if (parsed && isNewer(parsed.version, currentVersion)) return parsed
       }
       return null
     }
@@ -24,10 +39,10 @@ export async function checkForUpdate() {
       const res = await fetch(VERSION_URL, { cache: 'no-store' })
       if (res.ok) {
         const data = await res.json()
-        if (isNewer(data.version, APP_VERSION)) {
+        if (isNewer(data.version, currentVersion)) {
           info = {
             version: data.version,
-            currentVersion: APP_VERSION,
+            currentVersion: currentVersion,
             releaseNotes: data.releaseNotes || '',
             downloadUrl: data.downloadUrl || '',
             publishedAt: data.publishedAt || '',
@@ -45,11 +60,11 @@ export async function checkForUpdate() {
           if (Array.isArray(releases) && releases.length > 0) {
             const latest = releases[0]
             const latestTag = (latest.tag_name || '').replace(/^v/, '')
-            if (isNewer(latestTag, APP_VERSION)) {
+            if (isNewer(latestTag, currentVersion)) {
               const apkAsset = (latest.assets || []).find(a => a.name.endsWith('.apk'))
               info = {
                 version: latestTag,
-                currentVersion: APP_VERSION,
+                currentVersion: currentVersion,
                 releaseNotes: latest.body || '',
                 downloadUrl: apkAsset?.browser_download_url || latest.html_url,
                 publishedAt: latest.published_at,

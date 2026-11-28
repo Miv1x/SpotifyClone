@@ -10,5 +10,6 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(MusicScannerPlugin.class);
         registerPlugin(AppUpdaterPlugin.class);
         registerPlugin(WifiDirectPlugin.class);
+        registerPlugin(AppInfoPlugin.class);
     }
 }

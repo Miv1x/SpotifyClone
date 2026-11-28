@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from '
 import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2, AlertTriangle } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
-import { APP_VERSION, checkForUpdate, downloadAndInstall, clearUpdateCache, getUpdateHistory } from './updateService.js'
+import { APP_VERSION, getAppVersion, checkForUpdate, downloadAndInstall, clearUpdateCache, getUpdateHistory } from './updateService.js'
 import { idbSet, idbGet, idbRemove, safeSetItem, safeGetItem } from './storage.js'
 
 // ---------- Error Boundary ----------
@@ -163,6 +163,7 @@ function AppContent() {
   const [downloadingUpdate, setDownloadingUpdate] = useState(false)
   const [updateHistory, setUpdateHistory] = useState([])
   const [showHistory, setShowHistory] = useState(false)
+  const [appVersion, setAppVersion] = useState(APP_VERSION)
 
   // ---------- Flash helper (defined early to avoid TDZ) ----------
   const flash = useCallback((msg) => {
@@ -325,8 +326,9 @@ function AppContent() {
     }
   }, [resetNavTimer])
 
-  // ---------- Fetch update history on mount ----------
+  // ---------- Fetch actual app version on mount ----------
   useEffect(() => {
+    getAppVersion().then(v => setAppVersion(v)).catch(() => {})
     getUpdateHistory().then(h => setUpdateHistory(h)).catch(() => {})
   }, [])
 
@@ -1314,7 +1316,7 @@ function AppContent() {
       <div className="settings-group">
         <div className="settings-title">App updates</div>
         <button className="settings-row" onClick={manualCheckUpdate} disabled={checkingUpdate}>
-          <Download size={20} /><div className="sr-text"><div className="sr-title">{checkingUpdate ? 'Checking…' : 'Check for updates'}</div><div className="sr-sub">Current version: v{APP_VERSION} · GitHub releases</div></div><ChevronRight size={18} />
+          <Download size={20} /><div className="sr-text"><div className="sr-title">{checkingUpdate ? 'Checking…' : 'Check for updates'}</div><div className="sr-sub">Current version: v{appVersion} · GitHub releases</div></div><ChevronRight size={18} />
         </button>
         {updateInfo && (
           <div className="info-card fade-in">
@@ -1365,12 +1367,12 @@ function AppContent() {
             return n
           })
         }} style={{ cursor: 'pointer' }}>
-          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v{APP_VERSION}</div><div className="sr-sub">Tap 7 times for debug menu · Free music app · No subscription</div></div>
+          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v{appVersion}</div><div className="sr-sub">Tap 7 times for debug menu · Free music app · No subscription</div></div>
         </div>
         {showDebug && (
           <div className="debug-panel fade-in">
             <div className="settings-title">🐛 Debug Menu</div>
-            <div className="debug-info">Version: {APP_VERSION}</div>
+            <div className="debug-info">Version: {appVersion}</div>
             <div className="debug-info">Theme: {themeKey}</div>
             <div className="debug-info">Accent: {accentKey} {customAccent}</div>
             <div className="debug-info">Font: {fontKey} ({fontSize})</div>
@@ -1415,7 +1417,7 @@ function AppContent() {
         <div className="update-banner fade-in">
           <div className="ub-info">
             <Zap size={18} />
-            <div><div className="ub-title">Update available: v{updateInfo.version}</div><div className="ub-sub">You're on v{APP_VERSION}. Tap to update.</div></div>
+            <div><div className="ub-title">Update available: v{updateInfo.version}</div><div className="ub-sub">You're on v{appVersion}. Tap to update.</div></div>
           </div>
           <div className="ub-actions">
             <button className="btn-primary small" onClick={doUpdate} disabled={downloadingUpdate}>{downloadingUpdate ? <span className="spinner" /> : <Download size={16} />} Update</button>
