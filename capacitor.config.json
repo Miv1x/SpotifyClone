@@ -1,0 +1,6 @@
+{
+  "appId": "com.spotifyclone.app",
+  "appName": "SpotifyClone",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" }
+}

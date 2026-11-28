@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.local
+android/app/build/
+android/.gradle/
+ios/App/Pods/
+*.apk
+*.aab
+coverage/
