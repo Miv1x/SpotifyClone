@@ -22,7 +22,7 @@ git push -u origin main
 
 ## Your friend clones
 ```bash
-git clone https://github.com/<your-username>/SpotifyClone.git
+git clone https://github.com/Miv1x/SpotifyClone.git
 cd SpotifyClone
 npm install
 npm run dev
