@@ -1,5 +1,5 @@
 // In-app update service — checks for new versions
-export const APP_VERSION = '0.4.0'
+export const APP_VERSION = '0.5.1'
 
 // Use raw.githubusercontent.com (higher rate limits than api.github.com)
 const VERSION_URL = 'https://raw.githubusercontent.com/Miv1x/SpotifyClone/main/version.json'
