@@ -3,6 +3,7 @@ import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Sh
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
 import { APP_VERSION, checkForUpdate, downloadAndInstall, clearUpdateCache } from './updateService.js'
+import { idbSet, idbGet, idbRemove, safeSetItem, safeGetItem } from './storage.js'
 
 // ---------- Error Boundary ----------
 class ErrorBoundary extends React.Component {
@@ -79,7 +80,7 @@ function AppContent() {
   const [view, setView] = useState('home')
   const [query, setQuery] = useState('')
   const [tracks, setTracks] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('tracks') || '[]') } catch { return [] }
+    try { return JSON.parse(safeGetItem('tracks', '[]')) } catch { return [] }
   })
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState('')
@@ -91,7 +92,9 @@ function AppContent() {
   const [muted, setMuted] = useState(false)
   const [shuffle, setShuffle] = useState(false)
   const [repeat, setRepeat] = useState(false)
-  const [liked, setLiked] = useState(() => new Set())
+  const [liked, setLiked] = useState(() => {
+    try { return new Set(JSON.parse(safeGetItem('liked', '[]'))) } catch { return new Set() }
+  })
   const [status, setStatus] = useState(null)
 
   // ---------- Theme / customization ----------
@@ -107,7 +110,7 @@ function AppContent() {
 
   // ---------- Profile ----------
   const [profile, setProfile] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('profile') || '{"name":"You","photo":null,"bio":""}') } catch { return { name: 'You', photo: null, bio: '' } }
+    try { return JSON.parse(safeGetItem('profile', '{"name":"You","photo":null,"bio":""}')) } catch { return { name: 'You', photo: null, bio: '' } }
   })
   const [editingProfile, setEditingProfile] = useState(false)
   const profileFileRef = useRef(null)
@@ -172,7 +175,8 @@ function AppContent() {
 
   // ---------- Persist tracks ----------
   useEffect(() => {
-    localStorage.setItem('tracks', JSON.stringify(tracks))
+    safeSetItem('tracks', JSON.stringify(tracks))
+    idbSet('tracks', tracks).catch(() => {})
   }, [tracks])
 
   // ---------- Apply theme ----------
@@ -371,23 +375,64 @@ function AppContent() {
   }, [duration, current, jamRole, jamMode])
 
   const toggleLike = useCallback((id) => {
-    setLiked(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n })
+    setLiked(prev => {
+      const n = new Set(prev)
+      n.has(id) ? n.delete(id) : n.add(id)
+      safeSetItem('liked', JSON.stringify([...n]))
+      idbSet('liked', [...n]).catch(() => {})
+      return n
+    })
   }, [])
 
   // ---------- Profile ----------
   const saveProfile = useCallback((updates) => {
     setProfile(prev => {
       const n = { ...prev, ...updates }
-      localStorage.setItem('profile', JSON.stringify(n))
+      // Save small data to localStorage, photo to IndexedDB
+      const { photo, ...small } = n
+      safeSetItem('profile', JSON.stringify(small))
+      if (photo) {
+        idbSet('profilePhoto', photo).catch(e => console.warn('IDB save failed', e))
+      } else {
+        idbRemove('profilePhoto').catch(() => {})
+      }
       return n
     })
+  }, [])
+
+  // Load photo and tracks from IndexedDB on mount
+  useEffect(() => {
+    idbGet('profilePhoto').then(photo => {
+      if (photo) setProfile(prev => ({ ...prev, photo }))
+    }).catch(() => {})
+    idbGet('tracks').then(t => {
+      if (t && Array.isArray(t) && t.length > 0) {
+        setTracks(prev => prev.length === 0 ? t : prev)
+      }
+    }).catch(() => {})
   }, [])
 
   const onPhotoPicked = useCallback((e) => {
     const file = e.target.files?.[0]
     if (!file) return
     const reader = new FileReader()
-    reader.onload = () => saveProfile({ photo: reader.result })
+    reader.onload = () => {
+      // Resize image to reduce size
+      const img = new Image()
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        const maxSize = 256
+        let w = img.width, h = img.height
+        if (w > h) { h = Math.round(h * maxSize / w); w = maxSize }
+        else { w = Math.round(w * maxSize / h); h = maxSize }
+        canvas.width = w; canvas.height = h
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, w, h)
+        const resized = canvas.toDataURL('image/jpeg', 0.8)
+        saveProfile({ photo: resized })
+      }
+      img.src = reader.result
+    }
     reader.readAsDataURL(file)
     e.target.value = ''
   }, [saveProfile])
