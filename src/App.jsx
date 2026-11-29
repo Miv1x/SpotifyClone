@@ -788,7 +788,7 @@ function AppContent() {
         flash('WiFi Direct not available. Use two browser tabs to test.')
       }
     }
-  }, [jamInput, profile, flash, jamType, joinOnlineJam])
+  }, [jamInput, profile, flash, jamType])
   const leaveJam = useCallback(() => {
     setJamMode(null); setJamCode(''); setJamInput(''); setJamParticipants([])
     setJamConnected(false); setJamRole('member')
@@ -991,17 +991,7 @@ function AppContent() {
   }, [])
 
   // Update startJam to use PeerJS for online
-  const originalStartJam = startJam
-  const startJamWithPeer = useCallback((type) => {
-    originalStartJam(type)
-    if (type === 'online') {
-      // Will be called after code is generated
-      setTimeout(() => {
-        const code = jamCode || generateCode()
-        startOnlineJam(code)
-      }, 100)
-    }
-  }, [originalStartJam, jamCode])
+  // (startJamWithPeer removed - was unused and caused potential TDZ issues)
 
   const filtered = useMemo(() => {
     const q = query.toLowerCase()
@@ -1503,14 +1493,6 @@ function AppContent() {
   )
 
   const views = { home: renderHome, search: renderSearch, library: renderLibrary, jam: renderJam, settings: renderSettings }
-
-  const greeting = (() => {
-    const h = new Date().getHours()
-    if (h < 12) return 'Good morning'
-    if (h < 17) return 'Good afternoon'
-    if (h < 21) return 'Good evening'
-    return 'Good night'
-  })()
 
   return (
     <div className="app" style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-base)' }}>
