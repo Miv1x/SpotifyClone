@@ -502,9 +502,7 @@ function AppContent() {
     }
   }, [])
 
-  // Update refs whenever nextTrack/prevTrack change (set during render, after function is defined)
-  nextTrackRef.current = nextTrack
-  prevTrackRef.current = prevTrack
+  // (refs updated after function definitions below)
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = muted ? 0 : volume }, [volume, muted])
 
@@ -577,6 +575,10 @@ function AppContent() {
     const prev = tracks[(idx - 1 + tracks.length) % tracks.length]
     if (prev) playTrack(prev)
   }, [tracks, current, playTrack])
+
+  // Update refs after functions are defined (avoids TDZ)
+  nextTrackRef.current = nextTrack
+  prevTrackRef.current = prevTrack
 
   const onSeek = useCallback((e) => {
     const r = e.currentTarget.getBoundingClientRect()
