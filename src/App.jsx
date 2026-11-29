@@ -1054,7 +1054,7 @@ function AppContent() {
           <h1>Home</h1>
           <p className="home-sub">{tracks.length} songs in your library</p>
         </div>
-        <Avatar profile={profile} size={36} onClick={() => setView('settings')} />
+        <Avatar profile={profile} size={36} onClick={() => setView('profile')} />
       </div>
       <div className="hero-chips" style={{ marginBottom: 16 }}>
         <span className="chip" onClick={() => setView('search')}><Search size={14} /> Search</span>
@@ -1593,6 +1593,9 @@ function AppContent() {
     return (
     <div className="view fade-in">
       <div className="profile-header-tiktok">
+        <button className="settings-gear" onClick={() => setView('settings')}>
+          <Settings size={22} />
+        </button>
         <div className="profile-avatar-large">
           <Avatar profile={profile} size={88} onClick={() => profileFileRef.current?.click()} />
           <button className="edit-pencil" onClick={() => setEditingProfile(true)}>
