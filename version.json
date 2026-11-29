@@ -1,6 +1,6 @@
 {
   "version": "0.5.8",
-  "releaseNotes": "v0.5.8: Fixed auto-update, version display, jam sync, data persistence, profile photo, 20+ themes, WiFi Direct offline jam, PeerJS online jam, animations, languages, debug menu",
+  "releaseNotes": "v0.5.8: Oryn rebrand, WiFi Direct offline jam, PeerJS online jam, auto-update from APK version, data persistence, profile photos, 23 themes, 10 languages, animations",
   "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.8/app-debug.apk",
   "publishedAt": "2026-11-28"
 }
