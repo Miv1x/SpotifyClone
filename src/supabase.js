@@ -42,7 +42,10 @@ export async function signUp(email, password, username, displayName) {
   // Validate username (letters and numbers only)
   if (!/^[a-zA-Z0-9]+$/.test(username)) throw new Error('Username: letters and numbers only')
   if (username.length < 3) throw new Error('Username must be at least 3 characters')
-  if (password.length < 6) throw new Error('Password must be at least 6 characters')
+  if (password.length < 8) throw new Error('Password must be at least 8 characters')
+  if (!/[A-Z]/.test(password)) throw new Error('Password needs an uppercase letter')
+  if (!/[a-z]/.test(password)) throw new Error('Password needs a lowercase letter')
+  if (!/[0-9]/.test(password)) throw new Error('Password needs a number')
   
   // Check if username is taken
   const { data: existing } = await supabase
@@ -52,31 +55,25 @@ export async function signUp(email, password, username, displayName) {
     .single()
   if (existing) throw new Error('Username already taken')
   
-  // Sign up with email/password
-  const { data, error } = await supabase.auth.signUp({ email, password })
+  // Sign up with email/password (pass username in metadata for DB trigger)
+  const { data, error } = await supabase.auth.signUp({ 
+    email, 
+    password,
+    options: {
+      data: {
+        username: username.toLowerCase(),
+        display_name: displayName || username,
+      }
+    }
+  })
   if (error) throw error
   
-  // Create profile (store email for username lookup)
-  const shortId = await generateShortId()
-  const { error: profileError } = await supabase.from('profiles').insert({
-    id: data.user.id,
-    username: username.toLowerCase(),
-    email: email.toLowerCase(),
-    display_name: displayName || username,
-    short_id: shortId,
-    bio: '',
-    stats_visible: true,
-  })
-  if (profileError) throw profileError
+  // Profile is auto-created by database trigger
+  // Wait a moment for trigger to complete
+  await new Promise(r => setTimeout(r, 1000))
   
-  // Create user settings
-  await supabase.from('user_settings').insert({
-    user_id: data.user.id,
-    stats_visible: true,
-    profile_visible: true,
-  })
-  
-  return { user: data.user, session: data.session }
+  const profile = await getProfile(data.user.id)
+  return { user: data.user, session: data.session, profile }
 }
 
 export async function signIn(identifier, password) {
@@ -365,9 +362,7 @@ async function generateShortId() {
 
 export async function resetPassword(email) {
   if (!supabase) throw new Error('Supabase not configured')
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: 'https://your-app.com/reset-password',
-  })
+  const { error } = await supabase.auth.resetPasswordForEmail(email)
   if (error) throw error
   return true
 }

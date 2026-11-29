@@ -553,7 +553,10 @@ function AppContent() {
   const doSignup = useCallback(async () => {
     if (!authEmail || !authPass || !authName) { setAuthError('All fields required'); return }
     if (!/^[a-zA-Z0-9]+$/.test(authEmail)) { setAuthError('Username: letters and numbers only'); return }
-    if (authPass.length < 6) { setAuthError('Password must be at least 6 characters'); return }
+    if (authPass.length < 8) { setAuthError('Password must be at least 8 characters'); return }
+    if (!/[A-Z]/.test(authPass)) { setAuthError('Password needs an uppercase letter'); return }
+    if (!/[a-z]/.test(authPass)) { setAuthError('Password needs a lowercase letter'); return }
+    if (!/[0-9]/.test(authPass)) { setAuthError('Password needs a number'); return }
     if (authPass !== authPass2) { setAuthError('Passwords do not match'); return }
     setAuthLoading(true); setAuthError('')
     try {
@@ -1724,6 +1727,16 @@ function AppContent() {
               <>
                 <input className="auth-input" placeholder="Username or email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} />
                 <input className="auth-input" placeholder="Password" type="password" value={authPass} onChange={e => setAuthPass(e.target.value)} />
+                <button className="btn-ghost" onClick={async () => {
+                  if (!authEmail) { setAuthError('Enter your email first'); return }
+                  try {
+                    const supabase = await import('./supabase.js')
+                    await supabase.resetPassword(authEmail)
+                    flash('Password reset email sent!')
+                  } catch (e) { setAuthError(e?.message || 'Reset failed') }
+                }} style={{ width: '100%', justifyContent: 'center', marginTop: 4, fontSize: 12 }}>
+                  Forgot password?
+                </button>
               </>
             )}
             <button className="btn-primary" onClick={authMode === 'login' ? doLogin : doSignup} disabled={authLoading} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
