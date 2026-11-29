@@ -3,7 +3,18 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  server: { port: 5173, host: true, strictPort: false },
+  server: {
+    port: 5173,
+    host: true,
+    strictPort: false,
+    proxy: {
+      '/supabase': {
+        target: 'https://ggbbwfluewgbcxsjnemj.supabase.co',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/supabase/, ''),
+      },
+    },
+  },
   build: {
     outDir: 'dist',
     sourcemap: false,

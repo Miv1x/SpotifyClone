@@ -10,15 +10,38 @@ import { SUPABASE_URL as CFG_URL, SUPABASE_ANON_KEY as CFG_KEY } from './supabas
 
 // Initialize Supabase client
 function initSupabase() {
-  if (CFG_URL && CFG_KEY && CFG_URL !== 'https://YOUR_PROJECT.supabase.co') {
-    return createClient(CFG_URL, CFG_KEY)
+  let url = CFG_URL
+  let key = CFG_KEY
+  
+  if (url && key && CFG_URL !== 'https://YOUR_PROJECT.supabase.co') {
+    // In dev mode, use a custom fetch that routes through Vite proxy
+    const customFetch = (input, init) => {
+      if (import.meta.env.DEV && typeof input === 'string' && input.startsWith(CFG_URL)) {
+        const proxiedUrl = input.replace(CFG_URL, '/supabase')
+        return fetch(proxiedUrl, init)
+      }
+      return fetch(input, init)
+    }
+    return createClient(url, key, {
+      global: { fetch: customFetch },
+    })
   }
   // Check localStorage for config (user can set in app)
   try {
-    const url = localStorage.getItem('supabaseUrl')
-    const key = localStorage.getItem('supabaseKey')
-    if (url && key) {
-      return createClient(url, key)
+    const storedUrl = localStorage.getItem('supabaseUrl')
+    const storedKey = localStorage.getItem('supabaseKey')
+    if (storedUrl && storedKey) {
+      return createClient(storedUrl, storedKey)
+    }
+  } catch (e) { /* ignore */ }
+  return null
+}
+  // Check localStorage for config (user can set in app)
+  try {
+    const storedUrl = localStorage.getItem('supabaseUrl')
+    const storedKey = localStorage.getItem('supabaseKey')
+    if (storedUrl && storedKey) {
+      return createClient(storedUrl, storedKey)
     }
   } catch (e) { /* ignore */ }
   return null
@@ -341,6 +364,14 @@ export async function uploadAvatar(userId, file) {
   // Ensure session is fresh
   const { data: { session }, error: sessionError } = await supabase.auth.getSession()
   if (sessionError || !session) throw new Error('Not authenticated. Please sign in again.')
+  
+  // Check if avatars bucket exists
+  const { data: buckets, error: bucketError } = await supabase.storage.listBuckets()
+  if (bucketError) throw new Error('Cannot list buckets: ' + bucketError.message)
+  const avatarsBucket = buckets?.find(b => b.name === 'avatars')
+  if (!avatarsBucket) {
+    throw new Error('Bucket "avatars" not found. Create it in Supabase -> Storage -> New bucket -> "avatars" -> Public ON')
+  }
   
   const filePath = `${userId}/avatar.jpg`
   
