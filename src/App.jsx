@@ -99,6 +99,15 @@ function AppContent() {
   const [tracks, setTracks] = useState(() => {
     try { return JSON.parse(safeGetItem('tracks', '[]')) } catch { return [] }
   })
+
+  // Load tracks from IndexedDB on mount (backup)
+  useEffect(() => {
+    idbGet('tracks').then(t => {
+      if (t && Array.isArray(t) && t.length > 0) {
+        setTracks(prev => prev.length === 0 ? t : prev)
+      }
+    }).catch(() => {})
+  }, [])
   const [scanning, setScanning] = useState(false)
   const [scanMsg, setScanMsg] = useState('')
   const [current, setCurrent] = useState(null)
@@ -711,15 +720,10 @@ function AppContent() {
     if (!window.confirm('Are you sure you want to log out?')) return
     setAccount(null)
     safeSetItem('account', 'null')
-    // Clear profile data
+    // Clear profile data but KEEP tracks and liked (they're local, not account-specific)
     setProfile({ name: 'You', photo: null, bio: '' })
     safeSetItem('profile', JSON.stringify({ name: 'You', photo: null, bio: '' }))
     idbRemove('profilePhoto').catch(() => {})
-    // Clear tracks and liked from previous account
-    setTracks([])
-    setLiked(new Set())
-    safeSetItem('tracks', '[]')
-    safeSetItem('liked', '[]')
     flash('Logged out successfully')
   }, [flash])
 
@@ -756,7 +760,8 @@ function AppContent() {
               flash('Profile picture updated!')
             }
           } catch (err) {
-            flash('Uploaded locally (server sync failed)')
+            console.error('Avatar upload error:', err)
+            flash('Server upload failed: ' + (err?.message || 'unknown') + '. Saved locally.')
           }
         } else {
           flash('Profile picture saved locally')
@@ -773,15 +778,32 @@ function AppContent() {
     setScanning(true); setScanMsg('Scanning device…')
     try {
       const cap = window.Capacitor
-      if (cap?.Plugins?.MusicScanner) {
-        const res = await cap.Plugins.MusicScanner.scan()
-        const found = res?.tracks || []
-        if (found.length) { setTracks(found); setCurrent(found[0]); setScanMsg(`Found ${found.length} songs`); flash(`Found ${found.length} local songs`) }
-        else { setScanMsg('No music found'); flash('No local music found') }
-      } else { setScanMsg('Native scan unavailable (browser mode)'); flash('Use "Add files" in browser mode') }
-    } catch (e) { setScanMsg('Scan failed'); flash('Scan failed: ' + (e?.message || '')) }
-    finally { setScanning(false) }
-  }, [flash])
+      if (!cap) {
+        setScanMsg('Not running on Android'); flash('Use "Add files" in browser mode')
+        return
+      }
+      if (!cap.Plugins?.MusicScanner) {
+        setScanMsg('MusicScanner plugin not found'); flash('Plugin not registered. Rebuild APK.')
+        return
+      }
+      const res = await cap.Plugins.MusicScanner.scan()
+      const found = res?.tracks || []
+      if (found.length) {
+        setTracks(found)
+        if (!current) setCurrent(found[0])
+        setScanMsg(`Found ${found.length} songs`)
+        flash(`Found ${found.length} local songs`)
+      } else {
+        setScanMsg('No music found on device')
+        flash('No music found. Make sure you have audio files in Music/Download folders.')
+      }
+    } catch (e) {
+      const msg = e?.message || String(e)
+      setScanMsg('Scan failed: ' + msg)
+      flash('Scan failed: ' + msg)
+      console.error('Scan error:', e)
+    } finally { setScanning(false) }
+  }, [flash, current])
 
   // ---------- File picker ----------
   const playTrackRef = useRef(null)

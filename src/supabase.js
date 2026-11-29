@@ -338,11 +338,12 @@ export async function endJamSession(jamId) {
 // ---------- Storage ----------
 
 export async function uploadAvatar(userId, file) {
-  if (!supabase) return null
-  const fileExt = file.name.split('.').pop()
-  const filePath = `${userId}/avatar.${fileExt}`
-  const { error } = await supabase.storage.from('avatars').upload(filePath, file, { upsert: true })
-  if (error) throw error
+  if (!supabase) throw new Error('Supabase not configured')
+  const filePath = `${userId}/avatar.jpg`
+  // Remove old avatar first
+  await supabase.storage.from('avatars').remove([filePath]).catch(() => {})
+  const { error } = await supabase.storage.from('avatars').upload(filePath, file, { upsert: true, contentType: 'image/jpeg' })
+  if (error) throw new Error('Upload failed: ' + error.message)
   const { data } = supabase.storage.from('avatars').getPublicUrl(filePath)
   await updateProfile(userId, { avatar_url: data.publicUrl })
   return data.publicUrl
