@@ -235,6 +235,8 @@ function AppContent() {
   const audioRef = useRef(null)
   const audioCtxRef = useRef(null)
   const eqFiltersRef = useRef(null)
+  const nextTrackRef = useRef(null)
+  const prevTrackRef = useRef(null)
   const fileInputRef = useRef(null)
   const statusTimer = useRef(null)
   const sleepRef = useRef(null)
@@ -500,13 +502,9 @@ function AppContent() {
     }
   }, [])
 
-  // Refs for audio callbacks (avoid stale closures)
-  const nextTrackRef = useRef(null)
-  const prevTrackRef = useRef(null)
-
-  // Update refs whenever nextTrack/prevTrack change
-  useEffect(() => { nextTrackRef.current = nextTrack }, [nextTrack])
-  useEffect(() => { prevTrackRef.current = prevTrack }, [prevTrack])
+  // Update refs whenever nextTrack/prevTrack change (set during render, after function is defined)
+  nextTrackRef.current = nextTrack
+  prevTrackRef.current = prevTrack
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = muted ? 0 : volume }, [volume, muted])
 
