@@ -362,7 +362,9 @@ async function generateShortId() {
 
 export async function resetPassword(email) {
   if (!supabase) throw new Error('Supabase not configured')
-  const { error } = await supabase.auth.resetPasswordForEmail(email)
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: 'oryn://reset-password',
+  })
   if (error) throw error
   return true
 }

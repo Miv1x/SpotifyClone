@@ -348,6 +348,46 @@ function AppContent() {
     getUpdateHistory().then(h => setUpdateHistory(h)).catch(() => {})
   }, [])
 
+  // ---------- Deep link handler (email confirmation, password reset) ----------
+  useEffect(() => {
+    const cap = window.Capacitor
+    if (cap?.Plugins?.App) {
+      cap.Plugins.App.addListener('appUrlOpen', async (data) => {
+        const url = data?.url || ''
+        if (url.includes('access_token') || url.includes('type=signup') || url.includes('type=recovery')) {
+          // Supabase auth callback
+          const params = new URLSearchParams(url.split('#')[1] || url.split('?')[1] || '')
+          const accessToken = params.get('access_token')
+          const refreshToken = params.get('refresh_token')
+          const type = params.get('type')
+          if (accessToken) {
+            try {
+              const supabase = await import('./supabase.js')
+              const client = supabase.getSupabase()
+              if (client) {
+                await client.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+                const session = await supabase.getSession()
+                if (session?.user) {
+                  const profile = await supabase.getProfile(session.user.id)
+                  setAccount({ user: session.user, session, profile })
+                  safeSetItem('account', JSON.stringify({ user: session.user, session, profile }))
+                  if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
+                  if (type === 'recovery') {
+                    flash('Password reset successful. You can now set a new password.')
+                  } else {
+                    flash('Email confirmed! Welcome ' + (profile?.display_name || profile?.username))
+                  }
+                }
+              }
+            } catch (e) {
+              flash('Auth callback failed: ' + (e?.message || ''))
+            }
+          }
+        }
+      })
+    }
+  }, [])
+
   // ---------- Auto-check updates ----------
   useEffect(() => {
     const timer = setTimeout(async () => {
