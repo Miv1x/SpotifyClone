@@ -586,24 +586,29 @@ function AppContent() {
   const API_URL = safeGetItem('apiUrl', '')
 
   const doLogin = useCallback(async () => {
-    if (!authEmail || !authPass) { setAuthError('Username/email and password required'); return }
+    if (!authEmail || !authPass) { setAuthError('Email and password required'); return }
     setAuthLoading(true); setAuthError('')
     try {
+      // Clear ALL old data first
+      setAccount(null)
+      setProfile({ name: 'You', photo: null, bio: '' })
+      setTracks([])
+      setLiked(new Set())
+      safeSetItem('account', 'null')
+      safeSetItem('profile', JSON.stringify({ name: 'You', photo: null, bio: '' }))
+      idbRemove('profilePhoto').catch(() => {})
+
       const supabase = await import('./supabase.js')
       const data = await supabase.signIn(authEmail, authPass)
       const profile = await supabase.getProfile(data.user.id)
-      // Clear old data first
-      setTracks([])
-      setLiked(new Set())
       // Set new account data
+      const newProfile = { name: profile?.display_name || profile?.username || 'You', photo: profile?.avatar_url || null, bio: profile?.bio || '' }
       setAccount({ ...data, profile })
+      setProfile(newProfile)
       safeSetItem('account', JSON.stringify({ ...data, profile }))
-      if (profile) {
-        setProfile({ name: profile.display_name || profile.username || 'You', photo: profile.avatar_url, bio: profile.bio || '' })
-        safeSetItem('profile', JSON.stringify({ name: profile.display_name || profile.username || 'You', photo: null, bio: profile.bio || '' }))
-        if (profile.avatar_url) {
-          idbSet('profilePhoto', profile.avatar_url).catch(() => {})
-        }
+      safeSetItem('profile', JSON.stringify({ name: newProfile.name, photo: null, bio: newProfile.bio }))
+      if (profile?.avatar_url) {
+        idbSet('profilePhoto', profile.avatar_url).catch(() => {})
       }
       setShowAuth(false)
       flash('Logged in as ' + (profile?.display_name || profile?.username || authEmail))
@@ -622,6 +627,15 @@ function AppContent() {
     if (authPass !== authPass2) { setAuthError('Passwords do not match'); return }
     setAuthLoading(true); setAuthError('')
     try {
+      // Clear old data first
+      setAccount(null)
+      setProfile({ name: 'You', photo: null, bio: '' })
+      setTracks([])
+      setLiked(new Set())
+      safeSetItem('account', 'null')
+      safeSetItem('profile', JSON.stringify({ name: 'You', photo: null, bio: '' }))
+      idbRemove('profilePhoto').catch(() => {})
+
       const supabase = await import('./supabase.js')
       const data = await supabase.signUp(authName, authPass, authEmail, authEmail)
       // Wait for trigger to create profile
@@ -1849,15 +1863,23 @@ function AppContent() {
             )}
             {authMode === 'login' && (
               <>
-                <input className="auth-input" placeholder="Username or email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} />
+                <input className="auth-input" placeholder="Email" type="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} />
                 <input className="auth-input" placeholder="Password" type="password" value={authPass} onChange={e => setAuthPass(e.target.value)} />
-                <button className="btn-ghost" onClick={async () => {
+                <button className="btn-ghost" onClick={() => {
                   if (!authEmail) { setAuthError('Enter your email first'); return }
-                  try {
-                    const supabase = await import('./supabase.js')
-                    await supabase.resetPassword(authEmail)
-                    flash('Password reset email sent!')
-                  } catch (e) { setAuthError(e?.message || 'Reset failed') }
+                  // Show masked email confirmation
+                  const masked = authEmail.replace(/(.{1})(.*)(@.*)/, '$1****$3')
+                  if (!window.confirm('Send password reset link to ' + masked + '?')) return
+                  setAuthLoading(true)
+                  import('./supabase.js').then(async (supabase) => {
+                    try {
+                      await supabase.resetPassword(authEmail)
+                      flash('Password reset email sent to ' + masked)
+                      setAuthError('')
+                    } catch (e) {
+                      setAuthError(e?.message || 'Reset failed')
+                    } finally { setAuthLoading(false) }
+                  })
                 }} style={{ width: '100%', justifyContent: 'center', marginTop: 4, fontSize: 12 }}>
                   Forgot password?
                 </button>
