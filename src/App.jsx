@@ -140,6 +140,29 @@ function AppContent() {
   const [account, setAccount] = useState(() => {
     try { return JSON.parse(safeGetItem('account', 'null')) } catch { return null }
   })
+  // Auto-login on app start if account exists
+  useEffect(() => {
+    const savedAccount = safeGetItem('account', 'null')
+    if (savedAccount && savedAccount !== 'null') {
+      try {
+        const acc = JSON.parse(savedAccount)
+        if (acc?.user?.id) {
+          setAccount(acc)
+          // Fetch fresh profile from Supabase
+          import('./supabase.js').then(async (supabase) => {
+            try {
+              const profile = await supabase.getProfile(acc.user.id)
+              if (profile) {
+                setProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url, bio: profile.bio || '' })
+                setAccount(prev => ({ ...prev, profile }))
+                safeSetItem('account', JSON.stringify({ ...acc, profile }))
+              }
+            } catch (e) { /* use cached */ }
+          })
+        }
+      } catch (e) { /* ignore */ }
+    }
+  }, [])
   const [showAuth, setShowAuth] = useState(false)
   const [authMode, setAuthMode] = useState('login') // 'login' | 'signup'
   const [authEmail, setAuthEmail] = useState('')
@@ -151,6 +174,11 @@ function AppContent() {
   const [showResetPassword, setShowResetPassword] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
+  const [confirmDialog, setConfirmDialog] = useState(null) // { title, message, confirmText, onConfirm }
+  const [changePasswordMode, setChangePasswordMode] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPass, setNewPass] = useState('')
+  const [confirmPass, setConfirmPass] = useState('')
   const [editingProfile, setEditingProfile] = useState(false)
   const profileFileRef = useRef(null)
 
@@ -1299,44 +1327,86 @@ function AppContent() {
         {account ? (
           <>
             <div className="settings-row static">
-              <User size={20} /><div className="sr-text"><div className="sr-title">{account.name || account.email}</div><div className="sr-sub">Logged in · {account.email}</div></div>
+              <User size={20} /><div className="sr-text"><div className="sr-title">Logged in as @{account?.profile?.username || account?.user?.email?.split('@')[0] || 'user'}</div><div className="sr-sub">{account?.user?.email || ''}</div></div>
             </div>
-            <button className="settings-row danger" onClick={doLogout}>
+            <div className="settings-row static">
+              <Info size={20} /><div className="sr-text"><div className="sr-title">Email confirmed</div><div className="sr-sub">{account?.user?.email_confirmed_at ? 'Yes - ' + new Date(account.user.email_confirmed_at).toLocaleDateString() : 'No - check your email'}</div></div>
+            </div>
+            <button className="settings-row" onClick={() => setChangePasswordMode(true)}>
+              <Sliders size={20} /><div className="sr-text"><div className="sr-title">Change password</div><div className="sr-sub">Update your password</div></div><ChevronRight size={18} />
+            </button>
+            {changePasswordMode && (
+              <div className="settings-group" style={{ marginTop: 8 }}>
+                <input className="profile-input" type="password" placeholder="Current password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} />
+                <input className="profile-input" type="password" placeholder="New password (min 8 chars)" value={newPass} onChange={e => setNewPass(e.target.value)} />
+                <input className="profile-input" type="password" placeholder="Confirm new password" value={confirmPass} onChange={e => setConfirmPass(e.target.value)} />
+                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                  <button className="btn-primary small" onClick={async () => {
+                    if (newPass.length < 8) { flash('Password must be at least 8 characters'); return }
+                    if (!/[A-Z]/.test(newPass)) { flash('Needs uppercase letter'); return }
+                    if (!/[a-z]/.test(newPass)) { flash('Needs lowercase letter'); return }
+                    if (!/[0-9]/.test(newPass)) { flash('Needs a number'); return }
+                    if (newPass !== confirmPass) { flash('Passwords do not match'); return }
+                    try {
+                      const supabase = await import('./supabase.js')
+                      const client = supabase.getSupabase()
+                      if (client) {
+                        const { error } = await client.auth.updateUser({ password: newPass })
+                        if (error) throw error
+                        flash('Password updated successfully!')
+                        setChangePasswordMode(false)
+                        setCurrentPassword(''); setNewPass(''); setConfirmPass('')
+                      }
+                    } catch (e) { flash(e?.message || 'Failed to update password') }
+                  }}>Update password</button>
+                  <button className="btn-ghost" onClick={() => { setChangePasswordMode(false); setCurrentPassword(''); setNewPass(''); setConfirmPass('') }}>Cancel</button>
+                </div>
+              </div>
+            )}
+            <button className="settings-row danger" onClick={() => {
+              setConfirmDialog({
+                title: 'Log out',
+                message: 'Are you sure you want to sign out?',
+                confirmText: 'LOG OUT',
+                onConfirm: () => { doLogout(); setConfirmDialog(null) },
+              })
+            }}>
               <LogOut size={20} /><div className="sr-text"><div className="sr-title">Log out</div><div className="sr-sub">Sign out of your account</div></div>
+            </button>
+            <button className="settings-row danger" onClick={() => {
+              setConfirmDialog({
+                title: 'Delete Account',
+                message: 'This will permanently delete your account, profile, and all data. This cannot be undone. Type DELETE ACCOUNT to confirm.',
+                confirmText: 'DELETE ACCOUNT',
+                onConfirm: async () => {
+                  try {
+                    const supabase = await import('./supabase.js')
+                    const client = supabase.getSupabase()
+                    if (client && account?.user?.id) {
+                      await client.from('profiles').delete().eq('id', account.user.id)
+                      await client.auth.signOut()
+                    }
+                  } catch (e) { /* ignore */ }
+                  setAccount(null)
+                  safeSetItem('account', 'null')
+                  setProfile({ name: 'You', photo: null, bio: '' })
+                  setTracks([])
+                  setLiked(new Set())
+                  setConfirmDialog(null)
+                  flash('Account deleted')
+                },
+              })
+            }}>
+              <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Delete account</div><div className="sr-sub">Permanently delete your account and data</div></div>
             </button>
           </>
         ) : (
           <button className="settings-row" onClick={() => { setShowAuth(true); setAuthMode('login') }}>
-            <User size={20} /><div className="sr-text"><div className="sr-title">Sign in / Create account</div><div className="sr-sub">Sync profile across devices (requires server)</div></div><ChevronRight size={18} />
+            <User size={20} /><div className="sr-text"><div className="sr-title">Sign in / Create account</div><div className="sr-sub">Sync profile across devices</div></div><ChevronRight size={18} />
           </button>
         )}
-        <div className="settings-row static">
-          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Connected to Supabase</div><div className="sr-sub">Authentication & sync enabled</div></div>
-        </div>
       </div>
-      {/* Profile */}
-      <div className="settings-group">
-        <div className="settings-title">Profile</div>
-        <div className="profile-card">
-          <Avatar profile={profile} size={64} onClick={() => profileFileRef.current?.click()} />
-          <div className="profile-info">
-            {editingProfile ? (
-              <>
-                <input className="profile-input" value={profile.name} onChange={e => saveProfile({ name: e.target.value })} placeholder="Your name" />
-                <input className="profile-input" value={profile.bio} onChange={e => saveProfile({ bio: e.target.value })} placeholder="Bio (optional)" />
-                <button className="btn-small" onClick={() => setEditingProfile(false)}>Done</button>
-              </>
-            ) : (
-              <>
-                <div className="profile-name">{profile.name}</div>
-                <div className="profile-bio">{profile.bio || 'No bio yet'}</div>
-                <button className="btn-small" onClick={() => setEditingProfile(true)}>Edit profile</button>
-              </>
-            )}
-          </div>
-        </div>
-        <input ref={profileFileRef} type="file" accept="image/*" hidden onChange={onPhotoPicked} />
-      </div>
+      {/* Profile editing moved to Profile tab */}
       {/* Music source */}
       <div className="settings-group">
         <div className="settings-title">Music source</div>
@@ -1929,6 +1999,30 @@ function AppContent() {
               } finally { setAuthLoading(false) }
             }} disabled={authLoading} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
               {authLoading ? <span className="spinner" /> : 'Update Password'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {confirmDialog && (
+        <div className="auth-overlay fade-in">
+          <div className="auth-card">
+            <div className="auth-header">
+              <h2>{confirmDialog.title}</h2>
+            </div>
+            <div className="auth-error" style={{ background: 'rgba(233,20,41,0.1)', color: 'var(--text)' }}>
+              {confirmDialog.message}
+            </div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <input className="auth-input" placeholder={'Type "' + confirmDialog.confirmText + '" to confirm'} 
+                onChange={e => {
+                  if (e.target.value === confirmDialog.confirmText) {
+                    confirmDialog.onConfirm()
+                  }
+                }} />
+            </div>
+            <button className="btn-ghost" onClick={() => setConfirmDialog(null)} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+              Cancel
             </button>
           </div>
         </div>
