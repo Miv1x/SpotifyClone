@@ -357,12 +357,16 @@ function AppContent() {
     if (cap?.Plugins?.App) {
       cap.Plugins.App.addListener('appUrlOpen', async (data) => {
         const url = data?.url || ''
-        if (url.includes('access_token') || url.includes('type=signup') || url.includes('type=recovery')) {
-          // Supabase auth callback
-          const params = new URLSearchParams(url.split('#')[1] || url.split('?')[1] || '')
-          const accessToken = params.get('access_token')
-          const refreshToken = params.get('refresh_token')
-          const type = params.get('type')
+        const hashPart = url.includes('#') ? url.split('#')[1] : ''
+        const queryPart = url.includes('?') ? url.split('?')[1] : ''
+        const params = new URLSearchParams(hashPart || queryPart)
+        const accessToken = params.get('access_token')
+        const refreshToken = params.get('refresh_token')
+        const type = params.get('type')
+        const isRecovery = type === 'recovery' || url.includes('type=recovery') || url.includes('reset-password')
+        const isSignup = type === 'signup' || url.includes('type=signup') || url.includes('type=email') || url.includes('confirm')
+
+        if (accessToken || url.includes('oryn://')) {
           if (accessToken) {
             try {
               const supabase = await import('./supabase.js')
@@ -375,7 +379,7 @@ function AppContent() {
                   setAccount({ user: session.user, session, profile })
                   safeSetItem('account', JSON.stringify({ user: session.user, session, profile }))
                   if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
-                  if (type === 'recovery') {
+                  if (isRecovery) {
                     setShowResetPassword(true)
                     flash('Enter your new password')
                   } else {
@@ -385,7 +389,11 @@ function AppContent() {
               }
             } catch (e) {
               flash('Auth callback failed: ' + (e?.message || ''))
+              if (isRecovery) setShowResetPassword(true)
             }
+          } else if (isRecovery) {
+            setShowResetPassword(true)
+            flash('Enter your new password')
           }
         }
       })
@@ -623,14 +631,14 @@ function AppContent() {
     flash('Logged out')
   }, [flash])
 
-  const onPhotoPicked = useCallback((e) => {
+  const onPhotoPicked = useCallback(async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
+    // Resize image
     const reader = new FileReader()
-    reader.onload = () => {
-      // Resize image to reduce size
+    reader.onload = async () => {
       const img = new Image()
-      img.onload = () => {
+      img.onload = async () => {
         const canvas = document.createElement('canvas')
         const maxSize = 256
         let w = img.width, h = img.height
@@ -639,14 +647,34 @@ function AppContent() {
         canvas.width = w; canvas.height = h
         const ctx = canvas.getContext('2d')
         ctx.drawImage(img, 0, 0, w, h)
-        const resized = canvas.toDataURL('image/jpeg', 0.8)
+        const resized = canvas.toDataURL('image/jpeg', 0.7)
+        // Save locally
         saveProfile({ photo: resized })
+        // Upload to Supabase if logged in
+        if (account?.user?.id) {
+          try {
+            const supabase = await import('./supabase.js')
+            // Convert data URL to blob
+            const res = await fetch(resized)
+            const blob = await res.blob()
+            const file = new File([blob], 'avatar.jpg', { type: 'image/jpeg' })
+            const url = await supabase.uploadAvatar(account.user.id, file)
+            if (url) {
+              saveProfile({ photo: url })
+              flash('Profile picture updated!')
+            }
+          } catch (err) {
+            flash('Uploaded locally (server sync failed)')
+          }
+        } else {
+          flash('Profile picture saved locally')
+        }
       }
       img.src = reader.result
     }
     reader.readAsDataURL(file)
     e.target.value = ''
-  }, [saveProfile])
+  }, [saveProfile, account, flash])
 
   // ---------- Local scan ----------
   const scanLocal = useCallback(async () => {
@@ -1594,7 +1622,7 @@ function AppContent() {
         </div>
         <div className="profile-info-tiktok">
           <h1 className="profile-name-large">{profile.name}</h1>
-          <div className="profile-username">@{account?.profile?.username || 'user'}</div>
+          <div className="profile-username">@{account?.profile?.username || account?.user?.email?.split('@')[0] || 'user'}</div>
           <div className="profile-bio">{profile.bio || 'No bio yet'}</div>
         </div>
       </div>
