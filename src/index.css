@@ -63,10 +63,8 @@ body {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background:
-    radial-gradient(ellipse at top left, rgba(124,92,255,0.15), transparent 50%),
-    radial-gradient(ellipse at bottom right, rgba(92,255,240,0.08), transparent 50%),
-    var(--bg);
+  overflow: hidden;
+  background: var(--bg);
 }
 
 .main {
@@ -230,8 +228,8 @@ body {
 /* ---------- Player ---------- */
 .player {
   position: fixed; bottom: 58px; left: 8px; right: 8px;
-  background: rgba(20,20,35,0.92);
-  backdrop-filter: blur(24px);
+  background: rgba(20,20,35,0.95);
+  backdrop-filter: blur(20px);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 6px 10px;
@@ -241,8 +239,8 @@ body {
   gap: 6px;
   z-index: 50;
   box-shadow: 0 8px 32px rgba(0,0,0,0.4);
-  animation: slideUp 0.4s var(--ease);
-  transition: all 0.3s var(--ease);
+  animation: slideUp 0.4s var(--ease), fadeIn 0.3s var(--ease);
+  transition: all 0.3s var(--ease), opacity 0.3s var(--ease);
 }
 .player.minimized {
   bottom: 52px; padding: 4px 8px;

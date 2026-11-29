@@ -1687,7 +1687,8 @@ function AppContent() {
       <main className="main" ref={mainRef}>
         {views[view]()}
       </main>
-      <footer className={`player ${playerMinimized ? 'minimized' : ''}`} onClick={() => setPlayerMinimized(false)}>
+      {current && (
+      <footer className={`player ${playerMinimized ? 'minimized' : ''} ${playing ? 'playing' : ''}`} onClick={() => setPlayerMinimized(false)}>
         {playerMinimized ? (
           <div className="player-mini">
             <div className="cover-sm"><Music size={16} /></div>
@@ -1736,6 +1737,7 @@ function AppContent() {
         </>
         )}
       </footer>
+      )}
       <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'} style-${navStyle} size-${navSize}`}>
         {[
           { id: 'home', icon: Home, label: 'Home' },
