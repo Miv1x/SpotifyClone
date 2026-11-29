@@ -174,11 +174,13 @@ function AppContent() {
   const [showResetPassword, setShowResetPassword] = useState(false)
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
-  const [confirmDialog, setConfirmDialog] = useState(null) // { title, message, confirmText, onConfirm }
+  const [confirmDialog, setConfirmDialog] = useState(null) // { title, message, confirmText, onConfirm, countdown }
   const [changePasswordMode, setChangePasswordMode] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [newPass, setNewPass] = useState('')
   const [confirmPass, setConfirmPass] = useState('')
+  const [confirmInput, setConfirmInput] = useState('')
+  const [countdown, setCountdown] = useState(0)
   const [editingProfile, setEditingProfile] = useState(false)
   const profileFileRef = useRef(null)
 
@@ -476,19 +478,35 @@ function AppContent() {
     audioRef.current = audio
     const onTime = () => setProgress(audio.currentTime)
     const onMeta = () => setDuration(audio.duration || 0)
-    const onEnd = () => { repeat ? (audio.currentTime = 0, audio.play()) : nextTrack() }
-    audio.addEventListener('timeupdate', onTime); audio.addEventListener('loadedmetadata', onMeta); audio.addEventListener('ended', onEnd)
+    const onEnd = () => {
+      if (repeat) { audio.currentTime = 0; audio.play().catch(() => {}) }
+      else { nextTrackRef.current?.() }
+    }
+    audio.addEventListener('timeupdate', onTime)
+    audio.addEventListener('loadedmetadata', onMeta)
+    audio.addEventListener('ended', onEnd)
+    audio.addEventListener('error', (e) => { console.warn('Audio error', e); flash('Playback error') })
     if ('mediaSession' in navigator) {
       navigator.mediaSession.setActionHandler('play', () => { audio.play(); setPlaying(true) })
       navigator.mediaSession.setActionHandler('pause', () => { audio.pause(); setPlaying(false) })
-      navigator.mediaSession.setActionHandler('previoustrack', prevTrack)
-      navigator.mediaSession.setActionHandler('nexttrack', nextTrack)
+      navigator.mediaSession.setActionHandler('previoustrack', () => prevTrackRef.current?.())
+      navigator.mediaSession.setActionHandler('nexttrack', () => nextTrackRef.current?.())
     }
     return () => {
-      audio.removeEventListener('timeupdate', onTime); audio.removeEventListener('loadedmetadata', onMeta); audio.removeEventListener('ended', onEnd)
+      audio.removeEventListener('timeupdate', onTime)
+      audio.removeEventListener('loadedmetadata', onMeta)
+      audio.removeEventListener('ended', onEnd)
       audio.pause()
     }
   }, [])
+
+  // Refs for audio callbacks (avoid stale closures)
+  const nextTrackRef = useRef(null)
+  const prevTrackRef = useRef(null)
+
+  // Update refs whenever nextTrack/prevTrack change
+  useEffect(() => { nextTrackRef.current = nextTrack }, [nextTrack])
+  useEffect(() => { prevTrackRef.current = prevTrack }, [prevTrack])
 
   useEffect(() => { if (audioRef.current) audioRef.current.volume = muted ? 0 : volume }, [volume, muted])
 
@@ -1366,7 +1384,7 @@ function AppContent() {
             <button className="settings-row danger" onClick={() => {
               setConfirmDialog({
                 title: 'Log out',
-                message: 'Are you sure you want to sign out?',
+                message: 'Are you sure you want to sign out? Your local data will be cleared.',
                 confirmText: 'LOG OUT',
                 onConfirm: () => { doLogout(); setConfirmDialog(null) },
               })
@@ -1376,8 +1394,9 @@ function AppContent() {
             <button className="settings-row danger" onClick={() => {
               setConfirmDialog({
                 title: 'Delete Account',
-                message: 'This will permanently delete your account, profile, and all data. This cannot be undone. Type DELETE ACCOUNT to confirm.',
+                message: 'This will permanently delete your account, profile, and all data. This cannot be undone.',
                 confirmText: 'DELETE ACCOUNT',
+                countdown: 5,
                 onConfirm: async () => {
                   try {
                     const supabase = await import('./supabase.js')
@@ -1984,15 +2003,44 @@ function AppContent() {
             <div className="auth-error" style={{ background: 'rgba(233,20,41,0.1)', color: 'var(--text)' }}>
               {confirmDialog.message}
             </div>
-            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <input className="auth-input" placeholder={'Type "' + confirmDialog.confirmText + '" to confirm'} 
-                onChange={e => {
-                  if (e.target.value === confirmDialog.confirmText) {
-                    confirmDialog.onConfirm()
-                  }
-                }} />
-            </div>
-            <button className="btn-ghost" onClick={() => setConfirmDialog(null)} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+            {confirmDialog.confirmText && (
+              <div style={{ marginTop: 12 }}>
+                <input className="auth-input" placeholder={'Type "' + confirmDialog.confirmText + '" to confirm'} 
+                  onChange={e => {
+                    if (e.target.value === confirmDialog.confirmText) {
+                      if (confirmDialog.countdown && countdown === 0) {
+                        setCountdown(confirmDialog.countdown)
+                        const timer = setInterval(() => {
+                          setCountdown(c => {
+                            if (c <= 1) { clearInterval(timer); return 0 }
+                            return c - 1
+                          })
+                        }, 1000)
+                      }
+                      if (countdown === 0 && !confirmDialog.countdown) {
+                        confirmDialog.onConfirm()
+                      }
+                    }
+                  }} />
+                {countdown > 0 && (
+                  <div style={{ textAlign: 'center', marginTop: 8, color: 'var(--text-2)', fontSize: 13 }}>
+                    Confirm in {countdown} seconds...
+                  </div>
+                )}
+                {confirmDialog.countdown && countdown === 0 && (
+                  <button className="btn-primary danger" onClick={confirmDialog.onConfirm} style={{ width: '100%', justifyContent: 'center', marginTop: 8, background: '#e91429' }}>
+                    Confirm Delete
+                  </button>
+                )}
+              </div>
+            )}
+            {!confirmDialog.confirmText && (
+              <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+                <button className="btn-primary" onClick={confirmDialog.onConfirm} style={{ flex: 1, justifyContent: 'center' }}>Confirm</button>
+                <button className="btn-ghost" onClick={() => setConfirmDialog(null)} style={{ flex: 1, justifyContent: 'center' }}>Cancel</button>
+              </div>
+            )}
+            <button className="btn-ghost" onClick={() => { setConfirmDialog(null); setCountdown(0) }} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
               Cancel
             </button>
           </div>
