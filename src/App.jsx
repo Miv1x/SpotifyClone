@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo } from 'react'
-import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2, AlertTriangle } from 'lucide-react'
+import { Home, Search, Library, Settings, Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Heart, Download, Music, FolderOpen, Scan, Moon, Sun, Sliders, Clock, Info, Trash2, Plus, ChevronRight, X, Upload, ListMusic, Sparkles, Palette, Type, Zap, Wifi, Cloud, HardDrive, Headphones, Bell, User, Camera, QrCode, Users, Crown, Shield, LogOut, Copy, Check, Radio, Signal, Bluetooth, Share2, AlertTriangle, Pencil, Edit3 } from 'lucide-react'
 import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
 import { APP_VERSION, getAppVersion, checkForUpdate, downloadAndInstall, clearUpdateCache, getUpdateHistory } from './updateService.js'
@@ -144,6 +144,7 @@ function AppContent() {
   const [authMode, setAuthMode] = useState('login') // 'login' | 'signup'
   const [authEmail, setAuthEmail] = useState('')
   const [authPass, setAuthPass] = useState('')
+  const [authPass2, setAuthPass2] = useState('')
   const [authName, setAuthName] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [authError, setAuthError] = useState('')
@@ -551,21 +552,23 @@ function AppContent() {
 
   const doSignup = useCallback(async () => {
     if (!authEmail || !authPass || !authName) { setAuthError('All fields required'); return }
+    if (!/^[a-zA-Z0-9]+$/.test(authEmail)) { setAuthError('Username: letters and numbers only'); return }
+    if (authPass.length < 6) { setAuthError('Password must be at least 6 characters'); return }
+    if (authPass !== authPass2) { setAuthError('Passwords do not match'); return }
     setAuthLoading(true); setAuthError('')
     try {
       const supabase = await import('./supabase.js')
-      const username = authEmail.includes('@') ? authEmail.split('@')[0] : authEmail
-      const data = await supabase.signUp(authEmail.includes('@') ? authEmail : authEmail + '@oryn.app', authPass, username, authName)
+      const data = await supabase.signUp(authName, authPass, authEmail, authEmail)
       const profile = await supabase.getProfile(data.user.id)
       setAccount({ ...data, profile })
       safeSetItem('account', JSON.stringify({ ...data, profile }))
       if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
       setShowAuth(false)
-      flash('Account created! Welcome ' + authName)
+      flash('Account created! Welcome ' + authEmail)
     } catch (e) {
       setAuthError(e?.message || 'Signup failed')
     } finally { setAuthLoading(false) }
-  }, [authEmail, authPass, authName, saveProfile, flash])
+  }, [authEmail, authPass, authPass2, authName, saveProfile, flash])
 
   const doLogout = useCallback(() => {
     setAccount(null)
@@ -1197,9 +1200,7 @@ function AppContent() {
           </button>
         )}
         <div className="settings-row static">
-          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Server URL</div><div className="sr-sub">For accounts and online jam signaling</div></div>
-          <input value={safeGetItem('apiUrl', '')} onChange={e => safeSetItem('apiUrl', e.target.value)}
-            placeholder="https://your-server.com" style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', width: 180, fontSize: 12 }} />
+          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Connected to Supabase</div><div className="sr-sub">Authentication & sync enabled</div></div>
         </div>
       </div>
       {/* Profile */}
@@ -1515,29 +1516,85 @@ function AppContent() {
           </button>
         )}
         <div className="settings-row static">
-          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Server URL</div><div className="sr-sub">Supabase project URL</div></div>
-          <input value={safeGetItem('apiUrl', '')} onChange={e => safeSetItem('apiUrl', e.target.value)}
-            placeholder="https://xxx.supabase.co" style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', width: 180, fontSize: 12 }} />
+          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Supabase</div><div className="sr-sub">Configured via supabaseConfig.js</div></div>
         </div>
       </div>
     </div>
   )
 
-  const renderProfile = () => (
+  const renderProfile = () => {
+    if (!account) {
+      return (
+        <div className="view fade-in">
+          <h1 className="page-title">Profile</h1>
+          <div className="info-card" style={{ marginTop: 20 }}>
+            <User size={24} />
+            <div>
+              <div className="ic-title">Sign in to view your profile</div>
+              <div className="ic-sub">Create an account to sync your profile, stats, and settings across devices.</div>
+            </div>
+          </div>
+          <button className="btn-primary" onClick={() => { setShowAuth(true); setAuthMode('signup') }} style={{ marginTop: 16, width: '100%', justifyContent: 'center' }}>
+            <User size={18} /> Create Account
+          </button>
+          <button className="btn-ghost" onClick={() => { setShowAuth(true); setAuthMode('login') }} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+            Sign In
+          </button>
+        </div>
+      )
+    }
+    return (
     <div className="view fade-in">
-      <div className="profile-header">
-        <Avatar profile={profile} size={80} onClick={() => profileFileRef.current?.click()} />
-        <div className="profile-info-large">
-          <h1 className="page-title" style={{ marginBottom: 4 }}>{profile.name}</h1>
+      <div className="profile-header-tiktok">
+        <div className="profile-avatar-large">
+          <Avatar profile={profile} size={88} onClick={() => profileFileRef.current?.click()} />
+          <button className="edit-pencil" onClick={() => setEditingProfile(true)}>
+            <Pencil size={14} />
+          </button>
+        </div>
+        <div className="profile-info-tiktok">
+          <h1 className="profile-name-large">{profile.name}</h1>
+          <div className="profile-username">@{account?.profile?.username || 'user'}</div>
           <div className="profile-bio">{profile.bio || 'No bio yet'}</div>
-          <button className="btn-small" onClick={() => setEditingProfile(true)} style={{ marginTop: 8 }}>Edit profile</button>
+        </div>
+      </div>
+      <div className="profile-stats-row">
+        <div className="stat-item">
+          <div className="stat-value">{tracks.length}</div>
+          <div className="stat-label">Songs</div>
+        </div>
+        <div className="stat-item">
+          <div className="stat-value">{liked.size}</div>
+          <div className="stat-label">Liked</div>
+        </div>
+        <div className="stat-item">
+          <div className="stat-value">{offlineSongs.length}</div>
+          <div className="stat-label">Offline</div>
         </div>
       </div>
       {editingProfile && (
         <div className="settings-group" style={{ marginTop: 16 }}>
-          <input className="profile-input" value={profile.name} onChange={e => saveProfile({ name: e.target.value })} placeholder="Your name" />
+          <input className="profile-input" value={profile.name} onChange={e => saveProfile({ name: e.target.value })} placeholder="Display name" />
           <input className="profile-input" value={profile.bio} onChange={e => saveProfile({ bio: e.target.value })} placeholder="Bio (optional)" />
-          <button className="btn-small" onClick={() => setEditingProfile(false)}>Done</button>
+          {account?.profile?.username && (
+            <div style={{ marginTop: 8 }}>
+              <input className="profile-input" placeholder="New username (letters & numbers)" 
+                onKeyDown={async (e) => {
+                  if (e.key === 'Enter') {
+                    try {
+                      const supabase = await import('./supabase.js')
+                      const updated = await supabase.changeUsername(account.user.id, e.target.value)
+                      setAccount(prev => ({ ...prev, profile: { ...prev.profile, username: updated.username } }))
+                      saveProfile({ name: updated.display_name })
+                      flash('Username changed!')
+                      e.target.value = ''
+                    } catch (err) { flash(err?.message || 'Failed to change username') }
+                  }
+                }} />
+              <div style={{ fontSize: 11, color: 'var(--text-3)', marginTop: 4 }}>Press Enter to change. Max 2 changes per month.</div>
+            </div>
+          )}
+          <button className="btn-small" onClick={() => setEditingProfile(false)} style={{ marginTop: 8 }}>Done</button>
         </div>
       )}
       <input ref={profileFileRef} type="file" accept="image/*" hidden onChange={onPhotoPicked} />
@@ -1561,6 +1618,7 @@ function AppContent() {
       </div>
     </div>
   )
+  }
 
   const views = { home: renderHome, search: renderSearch, library: renderLibrary, friends: renderFriends, jam: renderJam, profile: renderProfile, settings: renderSettings }
 
@@ -1656,9 +1714,10 @@ function AppContent() {
             {authError && <div className="auth-error">{authError}</div>}
             {authMode === 'signup' && (
               <>
-                <input className="auth-input" placeholder="Display name" value={authName} onChange={e => setAuthName(e.target.value)} />
-                <input className="auth-input" placeholder="Username" value={authEmail} onChange={e => setAuthEmail(e.target.value)} />
-                <input className="auth-input" placeholder="Email (for password reset)" type="email" value={authPass} onChange={e => setAuthPass(e.target.value)} />
+                <input className="auth-input" placeholder="Username (letters & numbers only)" value={authEmail} onChange={e => setAuthEmail(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))} />
+                <input className="auth-input" placeholder="Email" type="email" value={authName} onChange={e => setAuthName(e.target.value)} />
+                <input className="auth-input" placeholder="Password" type="password" value={authPass} onChange={e => setAuthPass(e.target.value)} />
+                <input className="auth-input" placeholder="Confirm password" type="password" value={authPass2 || ''} onChange={e => setAuthPass2(e.target.value)} />
               </>
             )}
             {authMode === 'login' && (
@@ -1673,7 +1732,7 @@ function AppContent() {
             <button className="btn-ghost" onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
               {authMode === 'login' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
             </button>
-            <div className="auth-hint">Requires Supabase configured. Set URL in Settings.</div>
+            <div className="auth-hint">Your account syncs across devices.</div>
           </div>
         </div>
       )}

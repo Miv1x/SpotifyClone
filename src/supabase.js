@@ -39,6 +39,19 @@ export function getSupabase() {
 export async function signUp(email, password, username, displayName) {
   if (!supabase) throw new Error('Supabase not configured')
   
+  // Validate username (letters and numbers only)
+  if (!/^[a-zA-Z0-9]+$/.test(username)) throw new Error('Username: letters and numbers only')
+  if (username.length < 3) throw new Error('Username must be at least 3 characters')
+  if (password.length < 6) throw new Error('Password must be at least 6 characters')
+  
+  // Check if username is taken
+  const { data: existing } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('username', username.toLowerCase())
+    .single()
+  if (existing) throw new Error('Username already taken')
+  
   // Sign up with email/password
   const { data, error } = await supabase.auth.signUp({ email, password })
   if (error) throw error
@@ -136,8 +149,53 @@ export async function getProfile(userId) {
   return data
 }
 
+export async function changeUsername(userId, newUsername) {
+  if (!supabase) return null
+  if (!/^[a-zA-Z0-9]+$/.test(newUsername)) throw new Error('Username: letters and numbers only')
+  if (newUsername.length < 3) throw new Error('Username must be at least 3 characters')
+  
+  // Check if taken
+  const { data: existing } = await supabase
+    .from('profiles')
+    .select('id')
+    .eq('username', newUsername.toLowerCase())
+    .single()
+  if (existing && existing.id !== userId) throw new Error('Username already taken')
+  
+  // Check change limit via RPC
+  const { data: canChange } = await supabase.rpc('can_change_username', { user_id: userId })
+  if (canChange === false) throw new Error('Username can only be changed 2 times per month')
+  
+  // Update username + tracking
+  const { data, error } = await supabase
+    .from('profiles')
+    .update({
+      username: newUsername.toLowerCase(),
+      username_changed_at: new Date().toISOString(),
+      username_change_count: (await supabase.from('profiles').select('username_change_count').eq('id', userId).single()).data?.username_change_count + 1 || 1,
+    })
+    .eq('id', userId)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
 export async function updateProfile(userId, updates) {
   if (!supabase) return null
+  
+  // If username is being changed, check limit
+  if (updates.username) {
+    const { data: canChange } = await supabase.rpc('can_change_username', { user_id: userId })
+    if (!canChange) throw new Error('Username can only be changed 2 times per month')
+    
+    // Update change tracking
+    await supabase.from('profiles').update({
+      username_changed_at: new Date().toISOString(),
+      username_change_count: (await supabase.from('profiles').select('username_change_count').eq('id', userId).single()).data?.username_change_count + 1,
+    }).eq('id', userId)
+  }
+  
   const { data, error } = await supabase
     .from('profiles')
     .update(updates)

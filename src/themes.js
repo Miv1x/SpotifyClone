@@ -25,16 +25,16 @@ export const THEMES = {
 }
 
 export const ACCENTS = {
-  'violet': { name: 'Violet', color: '#7c5cff', glow: 'rgba(124,92,255,0.4)' },
-  'emerald': { name: 'Emerald', color: '#1db954', glow: 'rgba(29,185,84,0.4)' },
-  'rose': { name: 'Rose', color: '#ff5c8a', glow: 'rgba(255,92,138,0.4)' },
-  'amber': { name: 'Amber', color: '#d4a574', glow: 'rgba(212,165,116,0.4)' },
-  'cyan': { name: 'Cyan', color: '#33ddff', glow: 'rgba(51,221,255,0.4)' },
-  'crimson': { name: 'Crimson', color: '#e91429', glow: 'rgba(233,20,41,0.4)' },
-  'gold': { name: 'Gold', color: '#ffd700', glow: 'rgba(255,215,0,0.4)' },
-  'pink': { name: 'Pink', color: '#ff69b4', glow: 'rgba(255,105,180,0.4)' },
-  'teal': { name: 'Teal', color: '#20c997', glow: 'rgba(32,201,151,0.4)' },
-  'orange': { name: 'Orange', color: '#ff8c00', glow: 'rgba(255,140,0,0.4)' },
+  'violet': { name: 'Violet', color: '#7c5cff', glow: 'rgba(124,92,255,0.15)' },
+  'emerald': { name: 'Emerald', color: '#1db954', glow: 'rgba(29,185,84,0.15)' },
+  'rose': { name: 'Rose', color: '#ff5c8a', glow: 'rgba(255,92,138,0.15)' },
+  'amber': { name: 'Amber', color: '#d4a574', glow: 'rgba(212,165,116,0.15)' },
+  'cyan': { name: 'Cyan', color: '#33ddff', glow: 'rgba(51,221,255,0.15)' },
+  'crimson': { name: 'Crimson', color: '#e91429', glow: 'rgba(233,20,41,0.15)' },
+  'gold': { name: 'Gold', color: '#ffd700', glow: 'rgba(255,215,0,0.15)' },
+  'pink': { name: 'Pink', color: '#ff69b4', glow: 'rgba(255,105,180,0.15)' },
+  'teal': { name: 'Teal', color: '#20c997', glow: 'rgba(32,201,151,0.15)' },
+  'orange': { name: 'Orange', color: '#ff8c00', glow: 'rgba(255,140,0,0.15)' },
 }
 
 export const FONTS = {

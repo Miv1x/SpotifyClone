@@ -1,6 +1,6 @@
 // In-app update service — checks for new versions
 // APP_VERSION is the fallback for browser mode. On Android, the version is read from the APK automatically.
-export const APP_VERSION = '0.5.8'
+export const APP_VERSION = '0.5.9'
 
 // Get the actual app version (from native plugin on Android, fallback to APP_VERSION in browser)
 export async function getAppVersion() {
