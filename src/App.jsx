@@ -761,7 +761,14 @@ function AppContent() {
             }
           } catch (err) {
             console.error('Avatar upload error:', err)
-            flash('Server upload failed: ' + (err?.message || 'unknown') + '. Saved locally.')
+            const msg = err?.message || 'unknown error'
+            if (msg.includes('row-level security') || msg.includes('RLS')) {
+              flash('Storage permission denied. Check Supabase RLS policies for avatars bucket.')
+            } else if (msg.includes('not found') || msg.includes('Bucket')) {
+              flash('Storage bucket "avatars" not found. Create it in Supabase dashboard.')
+            } else {
+              flash('Server upload failed: ' + msg + '. Saved locally.')
+            }
           }
         } else {
           flash('Profile picture saved locally')

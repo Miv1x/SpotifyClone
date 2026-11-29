@@ -339,14 +339,34 @@ export async function endJamSession(jamId) {
 
 export async function uploadAvatar(userId, file) {
   if (!supabase) throw new Error('Supabase not configured')
+  
+  // Check if user is authenticated
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Not authenticated. Please sign in again.')
+  
   const filePath = `${userId}/avatar.jpg`
-  // Remove old avatar first
-  await supabase.storage.from('avatars').remove([filePath]).catch(() => {})
-  const { error } = await supabase.storage.from('avatars').upload(filePath, file, { upsert: true, contentType: 'image/jpeg' })
-  if (error) throw new Error('Upload failed: ' + error.message)
-  const { data } = supabase.storage.from('avatars').getPublicUrl(filePath)
-  await updateProfile(userId, { avatar_url: data.publicUrl })
-  return data.publicUrl
+  
+  // Remove old avatar first (ignore errors)
+  try { await supabase.storage.from('avatars').remove([filePath]) } catch (e) {}
+  
+  const { data, error } = await supabase.storage.from('avatars').upload(filePath, file, { 
+    upsert: true, 
+    contentType: 'image/jpeg',
+    cacheControl: '3600'
+  })
+  if (error) {
+    // If bucket doesn't exist, try creating it
+    if (error.message.includes('not found') || error.message.includes('Bucket')) {
+      throw new Error('Storage bucket "avatars" not found. Create it in Supabase dashboard → Storage → New bucket → "avatars" → Public')
+    }
+    throw new Error('Upload failed: ' + error.message)
+  }
+  
+  const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath)
+  if (!urlData?.publicUrl) throw new Error('Could not get public URL')
+  
+  await updateProfile(userId, { avatar_url: urlData.publicUrl })
+  return urlData.publicUrl
 }
 
 // ---------- Helpers ----------
