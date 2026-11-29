@@ -9,9 +9,6 @@ ALTER TABLE profiles ADD COLUMN IF NOT EXISTS username_change_count INTEGER DEFA
 CREATE INDEX IF NOT EXISTS idx_profiles_email ON profiles(email);
 CREATE INDEX IF NOT EXISTS idx_profiles_username ON profiles(username);
 
--- Update RLS for email (users can read own email)
-CREATE POLICY IF NOT EXISTS "Users can read own email" ON profiles FOR SELECT USING (auth.uid() = id);
-
 -- Function to check if username change is allowed (max 2 per month)
 CREATE OR REPLACE FUNCTION can_change_username(user_id UUID) RETURNS BOOLEAN AS $$
 DECLARE

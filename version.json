@@ -1,6 +1,6 @@
 {
   "version": "0.5.9",
-  "releaseNotes": "v0.5.9: Supabase auth with username, TikTok-style profile, username change limit (2/month), avatar upload to DB, removed glows, removed server URL tab, premium UI",
+  "releaseNotes": "v0.5.9: Supabase auth, TikTok-style profile, username change limit (2/month), avatar upload, no glows, removed server URL tab, premium UI, WiFi Direct jam, PeerJS online jam, 23 themes, 10 languages, auto-update",
   "downloadUrl": "https://github.com/Miv1x/SpotifyClone/releases/download/v0.5.9/app-debug.apk",
   "publishedAt": "2026-11-28"
 }
