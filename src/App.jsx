@@ -533,48 +533,39 @@ function AppContent() {
   const API_URL = safeGetItem('apiUrl', '')
 
   const doLogin = useCallback(async () => {
-    if (!authEmail || !authPass) { setAuthError('Email and password required'); return }
-    if (!API_URL) { setAuthError('Server URL not configured. Set it in Settings.'); return }
+    if (!authEmail || !authPass) { setAuthError('Username/email and password required'); return }
     setAuthLoading(true); setAuthError('')
     try {
-      const res = await fetch(API_URL + '/api/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: authEmail, password: authPass }),
-      })
-      const data = await res.json()
-      if (!res.ok) { setAuthError(data.error || 'Login failed'); return }
-      setAccount(data)
-      safeSetItem('account', JSON.stringify(data))
-      saveProfile({ name: data.name || profile.name, photo: data.photo || profile.photo })
+      const { signIn } = await import('./supabase.js')
+      const data = await signIn(authEmail, authPass)
+      const profile = await (await import('./supabase.js')).getProfile(data.user.id)
+      setAccount({ ...data, profile })
+      safeSetItem('account', JSON.stringify({ ...data, profile }))
+      if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
       setShowAuth(false)
-      flash('Logged in as ' + (data.name || authEmail))
+      flash('Logged in as ' + (profile?.display_name || profile?.username || authEmail))
     } catch (e) {
-      setAuthError('Connection failed: ' + (e?.message || ''))
+      setAuthError(e?.message || 'Login failed')
     } finally { setAuthLoading(false) }
-  }, [authEmail, authPass, API_URL, profile, saveProfile, flash])
+  }, [authEmail, authPass, saveProfile, flash])
 
   const doSignup = useCallback(async () => {
     if (!authEmail || !authPass || !authName) { setAuthError('All fields required'); return }
-    if (!API_URL) { setAuthError('Server URL not configured. Set it in Settings.'); return }
     setAuthLoading(true); setAuthError('')
     try {
-      const res = await fetch(API_URL + '/api/signup', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: authEmail, password: authPass, name: authName }),
-      })
-      const data = await res.json()
-      if (!res.ok) { setAuthError(data.error || 'Signup failed'); return }
-      setAccount(data)
-      safeSetItem('account', JSON.stringify(data))
-      saveProfile({ name: authName, photo: data.photo || null })
+      const supabase = await import('./supabase.js')
+      const username = authEmail.includes('@') ? authEmail.split('@')[0] : authEmail
+      const data = await supabase.signUp(authEmail.includes('@') ? authEmail : authEmail + '@oryn.app', authPass, username, authName)
+      const profile = await supabase.getProfile(data.user.id)
+      setAccount({ ...data, profile })
+      safeSetItem('account', JSON.stringify({ ...data, profile }))
+      if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
       setShowAuth(false)
       flash('Account created! Welcome ' + authName)
     } catch (e) {
-      setAuthError('Connection failed: ' + (e?.message || ''))
+      setAuthError(e?.message || 'Signup failed')
     } finally { setAuthLoading(false) }
-  }, [authEmail, authPass, authName, API_URL, saveProfile, flash])
+  }, [authEmail, authPass, authName, saveProfile, flash])
 
   const doLogout = useCallback(() => {
     setAccount(null)
@@ -1654,6 +1645,39 @@ function AppContent() {
         ))}
       </nav>
       <input ref={fileInputRef} type="file" accept="audio/*" multiple hidden onChange={onFilesPicked} />
+
+      {showAuth && (
+        <div className="auth-overlay fade-in">
+          <div className="auth-card">
+            <div className="auth-header">
+              <h2>{authMode === 'login' ? 'Sign In' : 'Create Account'}</h2>
+              <button className="icon-btn" onClick={() => setShowAuth(false)}><X size={20} /></button>
+            </div>
+            {authError && <div className="auth-error">{authError}</div>}
+            {authMode === 'signup' && (
+              <>
+                <input className="auth-input" placeholder="Display name" value={authName} onChange={e => setAuthName(e.target.value)} />
+                <input className="auth-input" placeholder="Username" value={authEmail} onChange={e => setAuthEmail(e.target.value)} />
+                <input className="auth-input" placeholder="Email (for password reset)" type="email" value={authPass} onChange={e => setAuthPass(e.target.value)} />
+              </>
+            )}
+            {authMode === 'login' && (
+              <>
+                <input className="auth-input" placeholder="Username or email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} />
+                <input className="auth-input" placeholder="Password" type="password" value={authPass} onChange={e => setAuthPass(e.target.value)} />
+              </>
+            )}
+            <button className="btn-primary" onClick={authMode === 'login' ? doLogin : doSignup} disabled={authLoading} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+              {authLoading ? <span className="spinner" /> : (authMode === 'login' ? 'Sign In' : 'Create Account')}
+            </button>
+            <button className="btn-ghost" onClick={() => setAuthMode(authMode === 'login' ? 'signup' : 'login')} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+              {authMode === 'login' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
+            </button>
+            <div className="auth-hint">Requires Supabase configured. Set URL in Settings.</div>
+          </div>
+        </div>
+      )}
+
       {status && <div className="toast">{status}</div>}
     </div>
   )

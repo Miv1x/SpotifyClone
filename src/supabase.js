@@ -1,0 +1,315 @@
+// Supabase client — handles auth, profiles, friends, jam sessions
+// Config is loaded from supabaseConfig.js (gitignored)
+
+import { createClient } from '@supabase/supabase-js'
+
+let supabase = null
+
+// Config is loaded synchronously via static import
+import { SUPABASE_URL as CFG_URL, SUPABASE_ANON_KEY as CFG_KEY } from './supabaseConfig.js'
+
+// Initialize Supabase client
+function initSupabase() {
+  if (CFG_URL && CFG_KEY && CFG_URL !== 'https://YOUR_PROJECT.supabase.co') {
+    return createClient(CFG_URL, CFG_KEY)
+  }
+  // Check localStorage for config (user can set in app)
+  try {
+    const url = localStorage.getItem('supabaseUrl')
+    const key = localStorage.getItem('supabaseKey')
+    if (url && key) {
+      return createClient(url, key)
+    }
+  } catch (e) { /* ignore */ }
+  return null
+}
+
+supabase = initSupabase()
+
+export function isSupabaseConfigured() {
+  return supabase !== null
+}
+
+export function getSupabase() {
+  return supabase
+}
+
+// ---------- Auth ----------
+
+export async function signUp(email, password, username, displayName) {
+  if (!supabase) throw new Error('Supabase not configured')
+  
+  // Sign up with email/password
+  const { data, error } = await supabase.auth.signUp({ email, password })
+  if (error) throw error
+  
+  // Create profile (store email for username lookup)
+  const shortId = await generateShortId()
+  const { error: profileError } = await supabase.from('profiles').insert({
+    id: data.user.id,
+    username: username.toLowerCase(),
+    email: email.toLowerCase(),
+    display_name: displayName || username,
+    short_id: shortId,
+    bio: '',
+    stats_visible: true,
+  })
+  if (profileError) throw profileError
+  
+  // Create user settings
+  await supabase.from('user_settings').insert({
+    user_id: data.user.id,
+    stats_visible: true,
+    profile_visible: true,
+  })
+  
+  return { user: data.user, session: data.session }
+}
+
+export async function signIn(identifier, password) {
+  if (!supabase) throw new Error('Supabase not configured')
+  // Try as email first, then as username
+  let email = identifier
+  if (!identifier.includes('@')) {
+    // It's a username, look up email
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('email')
+      .eq('username', identifier.toLowerCase())
+      .single()
+    if (!profile?.email) throw new Error('Username not found')
+    email = profile.email
+  }
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+  if (error) throw error
+  return { user: data.user, session: data.session }
+}
+
+export async function signInWithUsername(username, password) {
+  if (!supabase) throw new Error('Supabase not configured')
+  // Look up email by username
+  const { data: profile, error } = await supabase
+    .from('profiles')
+    .select('email')
+    .eq('username', username.toLowerCase())
+    .single()
+  if (error || !profile || !profile.email) throw new Error('Username not found')
+  
+  // Sign in with email + password
+  const { data, error: signInError } = await supabase.auth.signInWithPassword({
+    email: profile.email,
+    password,
+  })
+  if (signInError) throw signInError
+  return { user: data.user, session: data.session }
+}
+
+export async function signOut() {
+  if (!supabase) return
+  await supabase.auth.signOut()
+}
+
+export async function getSession() {
+  if (!supabase) return null
+  const { data } = await supabase.auth.getSession()
+  return data.session
+}
+
+export async function onAuthStateChange(callback) {
+  if (!supabase) return () => {}
+  const { data } = supabase.auth.onAuthStateChange((event, session) => {
+    callback(event, session)
+  })
+  return () => data.subscription.unsubscribe()
+}
+
+// ---------- Profile ----------
+
+export async function getProfile(userId) {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*')
+    .eq('id', userId)
+    .single()
+  if (error) return null
+  return data
+}
+
+export async function updateProfile(userId, updates) {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(updates)
+    .eq('id', userId)
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function searchUsers(query) {
+  if (!supabase) return []
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, display_name, avatar_url, short_id')
+    .or(`username.ilike.%${query}%,short_id.eq.${query}`)
+    .limit(20)
+  if (error) return []
+  return data || []
+}
+
+// ---------- Friends ----------
+
+export async function sendFriendRequest(senderId, receiverId) {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('friend_requests')
+    .insert({ sender_id: senderId, receiver_id: receiverId, status: 'pending' })
+    .select()
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function getFriendRequests(userId) {
+  if (!supabase) return { received: [], sent: [] }
+  const { data: received } = await supabase
+    .from('friend_requests')
+    .select('*, sender:profiles!sender_id(username, display_name, avatar_url, short_id)')
+    .eq('receiver_id', userId)
+    .eq('status', 'pending')
+  const { data: sent } = await supabase
+    .from('friend_requests')
+    .select('*, receiver:profiles!receiver_id(username, display_name, avatar_url, short_id)')
+    .eq('sender_id', userId)
+    .eq('status', 'pending')
+  return { received: received || [], sent: sent || [] }
+}
+
+export async function acceptFriendRequest(requestId) {
+  if (!supabase) return null
+  // Get the request
+  const { data: req } = await supabase
+    .from('friend_requests')
+    .select('*')
+    .eq('id', requestId)
+    .single()
+  if (!req) throw new Error('Request not found')
+  
+  // Update request status
+  await supabase.from('friend_requests').update({ status: 'accepted' }).eq('id', requestId)
+  
+  // Create friendship (canonical order: smaller UUID first)
+  const [a, b] = [req.sender_id, req.receiver_id].sort()
+  await supabase.from('friendships').insert({ user_a: a, user_b: b })
+  return true
+}
+
+export async function rejectFriendRequest(requestId) {
+  if (!supabase) return null
+  await supabase.from('friend_requests').update({ status: 'rejected' }).eq('id', requestId)
+  return true
+}
+
+export async function getFriends(userId) {
+  if (!supabase) return []
+  const { data } = await supabase
+    .from('friendships')
+    .select('*')
+    .or(`user_a.eq.${userId},user_b.eq.${userId}`)
+  if (!data) return []
+  
+  // Get friend profiles
+  const friendIds = data.map(f => f.user_a === userId ? f.user_b : f.user_a)
+  if (friendIds.length === 0) return []
+  const { data: profiles } = await supabase
+    .from('profiles')
+    .select('id, username, display_name, avatar_url, short_id')
+    .in('id', friendIds)
+  return profiles || []
+}
+
+export async function removeFriend(userId, friendId) {
+  if (!supabase) return null
+  const [a, b] = [userId, friendId].sort()
+  await supabase.from('friendships').delete().eq('user_a', a).eq('user_b', b)
+  return true
+}
+
+// ---------- Jam ----------
+
+export async function createJamSession(hostId, sessionCode) {
+  if (!supabase) return null
+  const { data, error } = await supabase
+    .from('jam_sessions')
+    .insert({ host_id: hostId, session_code: sessionCode, status: 'active' })
+    .select()
+    .single()
+  if (error) throw error
+  // Add host as participant
+  await supabase.from('jam_participants').insert({ jam_id: data.id, user_id: hostId, status: 'joined' })
+  return data
+}
+
+export async function joinJamSession(sessionCode, userId) {
+  if (!supabase) return null
+  const { data: session } = await supabase
+    .from('jam_sessions')
+    .select('*')
+    .eq('session_code', sessionCode)
+    .eq('status', 'active')
+    .single()
+  if (!session) throw new Error('Jam session not found or expired')
+  await supabase.from('jam_participants').insert({ jam_id: session.id, user_id: userId, status: 'joined' })
+  return session
+}
+
+export async function getJamParticipants(jamId) {
+  if (!supabase) return []
+  const { data } = await supabase
+    .from('jam_participants')
+    .select('*, user:profiles(id, username, display_name, avatar_url, short_id)')
+    .eq('jam_id', jamId)
+  return data || []
+}
+
+export async function endJamSession(jamId) {
+  if (!supabase) return null
+  await supabase.from('jam_sessions').update({ status: 'ended', ended_at: new Date().toISOString() }).eq('id', jamId)
+  return true
+}
+
+// ---------- Storage ----------
+
+export async function uploadAvatar(userId, file) {
+  if (!supabase) return null
+  const fileExt = file.name.split('.').pop()
+  const filePath = `${userId}/avatar.${fileExt}`
+  const { error } = await supabase.storage.from('avatars').upload(filePath, file, { upsert: true })
+  if (error) throw error
+  const { data } = supabase.storage.from('avatars').getPublicUrl(filePath)
+  await updateProfile(userId, { avatar_url: data.publicUrl })
+  return data.publicUrl
+}
+
+// ---------- Helpers ----------
+
+async function generateShortId() {
+  // Generate a 6-character unique ID
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let id = ''
+  for (let i = 0; i < 6; i++) {
+    id += chars[Math.floor(Math.random() * chars.length)]
+  }
+  return id
+}
+
+export async function resetPassword(email) {
+  if (!supabase) throw new Error('Supabase not configured')
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: 'https://your-app.com/reset-password',
+  })
+  if (error) throw error
+  return true
+}
