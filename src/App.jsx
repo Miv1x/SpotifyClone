@@ -1794,37 +1794,8 @@ function AppContent() {
           <Download size={20} /><div className="sr-text"><div className="sr-title">Offline downloads</div><div className="sr-sub">{offlineSongs.length}</div></div>
         </div>
       </div>
-      <div className="settings-group">
-        <div className="settings-title">Settings</div>
-        <button className="settings-row" onClick={() => setView('settings')}>
-          <Settings size={20} /><div className="sr-text"><div className="sr-title">Open full settings</div><div className="sr-sub">Themes, audio, updates, etc.</div></div><ChevronRight size={18} />
-        </button>
-      </div>
-      {account && (
-        <div className="settings-group">
-          <div className="settings-title">Account</div>
-          <button className="settings-row danger" onClick={async () => {
-            if (!window.confirm('Are you sure? This will permanently delete your account and all data.')) return
-            try {
-              const supabase = await import('./supabase.js')
-              const client = supabase.getSupabase()
-              if (client) {
-                await client.from('profiles').delete().eq('id', account.user.id)
-                await client.auth.admin?.deleteUser(account.user.id).catch(() => {})
-                await client.auth.signOut()
-              }
-            } catch (e) { /* ignore */ }
-            setAccount(null)
-            safeSetItem('account', 'null')
-            setProfile({ name: 'You', photo: null, bio: '' })
-            setTracks([])
-            setLiked(new Set())
-            flash('Account deleted')
-          }}>
-            <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Delete account</div><div className="sr-sub">Permanently delete your account and data</div></div>
-          </button>
-        </div>
-      )}
+      {/* Settings accessible via gear icon (top right) */}
+      {/* Account management is in Settings tab */}
     </div>
   )
   }
