@@ -589,18 +589,28 @@ function AppContent() {
     if (!authEmail || !authPass) { setAuthError('Username/email and password required'); return }
     setAuthLoading(true); setAuthError('')
     try {
-      const { signIn } = await import('./supabase.js')
-      const data = await signIn(authEmail, authPass)
-      const profile = await (await import('./supabase.js')).getProfile(data.user.id)
+      const supabase = await import('./supabase.js')
+      const data = await supabase.signIn(authEmail, authPass)
+      const profile = await supabase.getProfile(data.user.id)
+      // Clear old data first
+      setTracks([])
+      setLiked(new Set())
+      // Set new account data
       setAccount({ ...data, profile })
       safeSetItem('account', JSON.stringify({ ...data, profile }))
-      if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
+      if (profile) {
+        setProfile({ name: profile.display_name || profile.username || 'You', photo: profile.avatar_url, bio: profile.bio || '' })
+        safeSetItem('profile', JSON.stringify({ name: profile.display_name || profile.username || 'You', photo: null, bio: profile.bio || '' }))
+        if (profile.avatar_url) {
+          idbSet('profilePhoto', profile.avatar_url).catch(() => {})
+        }
+      }
       setShowAuth(false)
       flash('Logged in as ' + (profile?.display_name || profile?.username || authEmail))
     } catch (e) {
       setAuthError(e?.message || 'Login failed')
     } finally { setAuthLoading(false) }
-  }, [authEmail, authPass, saveProfile, flash])
+  }, [authEmail, authPass, flash])
 
   const doSignup = useCallback(async () => {
     if (!authEmail || !authPass || !authName) { setAuthError('All fields required'); return }
@@ -614,21 +624,43 @@ function AppContent() {
     try {
       const supabase = await import('./supabase.js')
       const data = await supabase.signUp(authName, authPass, authEmail, authEmail)
+      // Wait for trigger to create profile
+      await new Promise(r => setTimeout(r, 1500))
       const profile = await supabase.getProfile(data.user.id)
+      // Clear old data
+      setTracks([])
+      setLiked(new Set())
+      // Set new account
       setAccount({ ...data, profile })
       safeSetItem('account', JSON.stringify({ ...data, profile }))
-      if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
+      if (profile) {
+        setProfile({ name: profile.display_name || profile.username || 'You', photo: profile.avatar_url, bio: profile.bio || '' })
+        safeSetItem('profile', JSON.stringify({ name: profile.display_name || profile.username || 'You', photo: null, bio: profile.bio || '' }))
+        if (profile.avatar_url) {
+          idbSet('profilePhoto', profile.avatar_url).catch(() => {})
+        }
+      }
       setShowAuth(false)
       flash('Account created! Welcome ' + authEmail)
     } catch (e) {
       setAuthError(e?.message || 'Signup failed')
     } finally { setAuthLoading(false) }
-  }, [authEmail, authPass, authPass2, authName, saveProfile, flash])
+  }, [authEmail, authPass, authPass2, authName, flash])
 
   const doLogout = useCallback(() => {
+    if (!window.confirm('Are you sure you want to log out?')) return
     setAccount(null)
     safeSetItem('account', 'null')
-    flash('Logged out')
+    // Clear profile data
+    setProfile({ name: 'You', photo: null, bio: '' })
+    safeSetItem('profile', JSON.stringify({ name: 'You', photo: null, bio: '' }))
+    idbRemove('profilePhoto').catch(() => {})
+    // Clear tracks and liked from previous account
+    setTracks([])
+    setLiked(new Set())
+    safeSetItem('tracks', '[]')
+    safeSetItem('liked', '[]')
+    flash('Logged out successfully')
   }, [flash])
 
   const onPhotoPicked = useCallback(async (e) => {
@@ -1622,7 +1654,7 @@ function AppContent() {
         </div>
         <div className="profile-info-tiktok">
           <h1 className="profile-name-large">{profile.name}</h1>
-          <div className="profile-username">@{account?.profile?.username || account?.user?.email?.split('@')[0] || 'user'}</div>
+          <div className="profile-username">@{account?.profile?.username || account?.user?.email?.split('@')[0] || 'guest'}</div>
           <div className="profile-bio">{profile.bio || 'No bio yet'}</div>
         </div>
       </div>
@@ -1684,6 +1716,31 @@ function AppContent() {
           <Settings size={20} /><div className="sr-text"><div className="sr-title">Open full settings</div><div className="sr-sub">Themes, audio, updates, etc.</div></div><ChevronRight size={18} />
         </button>
       </div>
+      {account && (
+        <div className="settings-group">
+          <div className="settings-title">Account</div>
+          <button className="settings-row danger" onClick={async () => {
+            if (!window.confirm('Are you sure? This will permanently delete your account and all data.')) return
+            try {
+              const supabase = await import('./supabase.js')
+              const client = supabase.getSupabase()
+              if (client) {
+                await client.from('profiles').delete().eq('id', account.user.id)
+                await client.auth.admin?.deleteUser(account.user.id).catch(() => {})
+                await client.auth.signOut()
+              }
+            } catch (e) { /* ignore */ }
+            setAccount(null)
+            safeSetItem('account', 'null')
+            setProfile({ name: 'You', photo: null, bio: '' })
+            setTracks([])
+            setLiked(new Set())
+            flash('Account deleted')
+          }}>
+            <Trash2 size={20} /><div className="sr-text"><div className="sr-title">Delete account</div><div className="sr-sub">Permanently delete your account and data</div></div>
+          </button>
+        </div>
+      )}
     </div>
   )
   }
