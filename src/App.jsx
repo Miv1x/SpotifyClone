@@ -1062,17 +1062,7 @@ function AppContent() {
         <span className="chip" onClick={scanLocal}><Scan size={14} /> Scan</span>
         <span className="chip" onClick={() => fileInputRef.current?.click()}><Upload size={14} /> Add files</span>
       </div>
-      <h2 className="section-title"><Sparkles size={18} /> Quick picks</h2>
-      <div className="track-grid">
-        {tracks.slice(0, 6).map(t => (
-          <div className="track-card" key={t.id} onClick={() => playTrack(t)}>
-            <div className="cover"><Music size={32} /></div>
-            <div className="title">{t.title}</div>
-            <div className="artist">{t.artist}</div>
-          </div>
-        ))}
-      </div>
-      <h2 className="section-title">Recently played</h2>
+      <h2 className="section-title">Your music</h2>
       <div className="track-list">
         {tracks.slice(0, 8).map((t, i) => (
           <TrackRow key={t.id} t={t} idx={i} active={current?.id === t.id} onPlay={() => playTrack(t)} onLike={toggleLike} liked={liked.has(t.id)} />
