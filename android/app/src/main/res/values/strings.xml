@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">SpotifyClone</string>
-    <string name="title_activity_main">SpotifyClone</string>
+    <string name="app_name">Oryn</string>
+    <string name="title_activity_main">Oryn</string>
     <string name="package_name">com.spotifyclone.app</string>
     <string name="custom_url_scheme">com.spotifyclone.app</string>
 </resources>

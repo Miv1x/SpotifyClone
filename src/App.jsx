@@ -112,7 +112,7 @@ function AppContent() {
 
   // ---------- Theme / customization ----------
   const [themeKey, setThemeKey] = useState(() => localStorage.getItem('theme') || 'dark')
-  const [accentKey, setAccentKey] = useState(() => localStorage.getItem('accent') || 'violet')
+  const [accentKey, setAccentKey] = useState(() => localStorage.getItem('accent') || 'amber')
   const [customAccent, setCustomAccent] = useState(() => localStorage.getItem('customAccent') || '')
   const [fontKey, setFontKey] = useState(() => localStorage.getItem('font') || 'inter')
   const [fontSize, setFontSize] = useState(() => localStorage.getItem('fontSize') || 'medium')
@@ -132,6 +132,17 @@ function AppContent() {
   const [profile, setProfile] = useState(() => {
     try { return JSON.parse(safeGetItem('profile', '{"name":"You","photo":null,"bio":""}')) } catch { return { name: 'You', photo: null, bio: '' } }
   })
+  // Account system
+  const [account, setAccount] = useState(() => {
+    try { return JSON.parse(safeGetItem('account', 'null')) } catch { return null }
+  })
+  const [showAuth, setShowAuth] = useState(false)
+  const [authMode, setAuthMode] = useState('login') // 'login' | 'signup'
+  const [authEmail, setAuthEmail] = useState('')
+  const [authPass, setAuthPass] = useState('')
+  const [authName, setAuthName] = useState('')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [authError, setAuthError] = useState('')
   const [editingProfile, setEditingProfile] = useState(false)
   const profileFileRef = useRef(null)
 
@@ -513,6 +524,60 @@ function AppContent() {
     }).catch(() => {})
   }, [])
 
+  // ---------- Account system ----------
+  // Backend URL - user's Debian server (behind CGNAT, use Cloudflare Tunnel)
+  const API_URL = safeGetItem('apiUrl', '')
+
+  const doLogin = useCallback(async () => {
+    if (!authEmail || !authPass) { setAuthError('Email and password required'); return }
+    if (!API_URL) { setAuthError('Server URL not configured. Set it in Settings.'); return }
+    setAuthLoading(true); setAuthError('')
+    try {
+      const res = await fetch(API_URL + '/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail, password: authPass }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setAuthError(data.error || 'Login failed'); return }
+      setAccount(data)
+      safeSetItem('account', JSON.stringify(data))
+      saveProfile({ name: data.name || profile.name, photo: data.photo || profile.photo })
+      setShowAuth(false)
+      flash('Logged in as ' + (data.name || authEmail))
+    } catch (e) {
+      setAuthError('Connection failed: ' + (e?.message || ''))
+    } finally { setAuthLoading(false) }
+  }, [authEmail, authPass, API_URL, profile, saveProfile, flash])
+
+  const doSignup = useCallback(async () => {
+    if (!authEmail || !authPass || !authName) { setAuthError('All fields required'); return }
+    if (!API_URL) { setAuthError('Server URL not configured. Set it in Settings.'); return }
+    setAuthLoading(true); setAuthError('')
+    try {
+      const res = await fetch(API_URL + '/api/signup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: authEmail, password: authPass, name: authName }),
+      })
+      const data = await res.json()
+      if (!res.ok) { setAuthError(data.error || 'Signup failed'); return }
+      setAccount(data)
+      safeSetItem('account', JSON.stringify(data))
+      saveProfile({ name: authName, photo: data.photo || null })
+      setShowAuth(false)
+      flash('Account created! Welcome ' + authName)
+    } catch (e) {
+      setAuthError('Connection failed: ' + (e?.message || ''))
+    } finally { setAuthLoading(false) }
+  }, [authEmail, authPass, authName, API_URL, saveProfile, flash])
+
+  const doLogout = useCallback(() => {
+    setAccount(null)
+    safeSetItem('account', 'null')
+    flash('Logged out')
+  }, [flash])
+
   const onPhotoPicked = useCallback((e) => {
     const file = e.target.files?.[0]
     if (!file) return
@@ -701,15 +766,29 @@ function AppContent() {
     setJamCode(code); setJamMode('lobby')
     setJamRole('member')
     setJamParticipants([
-      { id: 'host', name: 'Host', photo: null, role: 'leader' },
       { id: 'me', name: profile.name, photo: profile.photo, role: 'member' },
     ])
-    setJamConnected(true)
-    flash(`Joined jam: ${code}`)
+    setJamConnected(false)
+    flash(`Joining jam: ${code}…`)
+    // Actually connect
     if (jamType === 'online') {
-      setTimeout(() => { if (joinOnlineJamRef.current) joinOnlineJamRef.current(code) }, 200)
+      joinOnlineJam(code)
+    } else {
+      // Offline: scan for nearby devices via WiFi Direct
+      const cap = window.Capacitor
+      if (cap?.Plugins?.WifiDirect) {
+        cap.Plugins.WifiDirect.discoverPeers().then(res => {
+          if (res.count > 0) {
+            flash(`Found ${res.count} devices. Connecting…`)
+          } else {
+            flash('No nearby devices found. Make sure the host is nearby with WiFi on.')
+          }
+        }).catch(e => flash('Scan failed: ' + (e?.message || '')))
+      } else {
+        flash('WiFi Direct not available. Use two browser tabs to test.')
+      }
     }
-  }, [jamInput, profile, flash, jamType])
+  }, [jamInput, profile, flash, jamType, joinOnlineJam])
   const leaveJam = useCallback(() => {
     setJamMode(null); setJamCode(''); setJamInput(''); setJamParticipants([])
     setJamConnected(false); setJamRole('member')
@@ -734,7 +813,7 @@ function AppContent() {
       // Request permissions first
       const permRes = await cap.Plugins.WifiDirect.requestPermissions()
       if (!permRes.granted) {
-        flash('Permission denied. Go to Settings > Apps > SpotifyClone > Permissions')
+        flash('Permission denied. Go to Settings > Apps > Oryn > Permissions')
         return
       }
       const res = await cap.Plugins.WifiDirect.discoverPeers()
@@ -1114,6 +1193,29 @@ function AppContent() {
   const renderSettings = () => (
     <div className="view fade-in">
       <h1 className="page-title">Settings</h1>
+      {/* Account */}
+      <div className="settings-group">
+        <div className="settings-title">Account</div>
+        {account ? (
+          <>
+            <div className="settings-row static">
+              <User size={20} /><div className="sr-text"><div className="sr-title">{account.name || account.email}</div><div className="sr-sub">Logged in · {account.email}</div></div>
+            </div>
+            <button className="settings-row danger" onClick={doLogout}>
+              <LogOut size={20} /><div className="sr-text"><div className="sr-title">Log out</div><div className="sr-sub">Sign out of your account</div></div>
+            </button>
+          </>
+        ) : (
+          <button className="settings-row" onClick={() => { setShowAuth(true); setAuthMode('login') }}>
+            <User size={20} /><div className="sr-text"><div className="sr-title">Sign in / Create account</div><div className="sr-sub">Sync profile across devices (requires server)</div></div><ChevronRight size={18} />
+          </button>
+        )}
+        <div className="settings-row static">
+          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Server URL</div><div className="sr-sub">For accounts and online jam signaling</div></div>
+          <input value={safeGetItem('apiUrl', '')} onChange={e => safeSetItem('apiUrl', e.target.value)}
+            placeholder="https://your-server.com" style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', width: 180, fontSize: 12 }} />
+        </div>
+      </div>
       {/* Profile */}
       <div className="settings-group">
         <div className="settings-title">Profile</div>
@@ -1367,7 +1469,7 @@ function AppContent() {
             return n
           })
         }} style={{ cursor: 'pointer' }}>
-          <Info size={20} /><div className="sr-text"><div className="sr-title">SpotifyClone v{appVersion}</div><div className="sr-sub">Tap 7 times for debug menu · Free music app · No subscription</div></div>
+          <Info size={20} /><div className="sr-text"><div className="sr-title">Oryn v{appVersion}</div><div className="sr-sub">Tap 7 times for debug menu · Free music app · No subscription</div></div>
         </div>
         {showDebug && (
           <div className="debug-panel fade-in">

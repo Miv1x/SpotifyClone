@@ -1,4 +1,4 @@
-# SpotifyClone - Free Music App
+# Oryn - Free Music App
 
 A Spotify-like music app with all premium features free: offline playback, local jam, no subscription.
 Repo owner: Miv1x · Contributor: mftxzy
