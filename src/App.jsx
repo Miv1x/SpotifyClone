@@ -762,12 +762,14 @@ function AppContent() {
           } catch (err) {
             console.error('Avatar upload error:', err)
             const msg = err?.message || 'unknown error'
-            if (msg.includes('row-level security') || msg.includes('RLS')) {
-              flash('Storage permission denied. Check Supabase RLS policies for avatars bucket.')
+            if (msg.includes('row-level security') || msg.includes('RLS') || msg.includes('policy')) {
+              flash('Storage permission denied. Run FIX_ALL_RLS.sql in Supabase.')
             } else if (msg.includes('not found') || msg.includes('Bucket')) {
-              flash('Storage bucket "avatars" not found. Create it in Supabase dashboard.')
+              flash('Create "avatars" bucket in Supabase Storage first.')
+            } else if (msg.includes('Not authenticated')) {
+              flash('Please sign in first, then upload photo.')
             } else {
-              flash('Server upload failed: ' + msg + '. Saved locally.')
+              flash('Upload failed: ' + msg + '. Saved locally.')
             }
           }
         } else {

@@ -181,16 +181,14 @@ export async function changeUsername(userId, newUsername) {
 export async function updateProfile(userId, updates) {
   if (!supabase) return null
   
+  // Ensure session is active
+  const { data: { session } } = await supabase.auth.getSession()
+  if (!session) throw new Error('Not authenticated. Please sign in again.')
+  
   // If username is being changed, check limit
   if (updates.username) {
     const { data: canChange } = await supabase.rpc('can_change_username', { user_id: userId })
-    if (!canChange) throw new Error('Username can only be changed 2 times per month')
-    
-    // Update change tracking
-    await supabase.from('profiles').update({
-      username_changed_at: new Date().toISOString(),
-      username_change_count: (await supabase.from('profiles').select('username_change_count').eq('id', userId).single()).data?.username_change_count + 1,
-    }).eq('id', userId)
+    if (canChange === false) throw new Error('Username can only be changed 2 times per month')
   }
   
   const { data, error } = await supabase
@@ -199,7 +197,7 @@ export async function updateProfile(userId, updates) {
     .eq('id', userId)
     .select()
     .single()
-  if (error) throw error
+  if (error) throw new Error('Profile update failed: ' + error.message)
   return data
 }
 
@@ -340,9 +338,9 @@ export async function endJamSession(jamId) {
 export async function uploadAvatar(userId, file) {
   if (!supabase) throw new Error('Supabase not configured')
   
-  // Check if user is authenticated
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session) throw new Error('Not authenticated. Please sign in again.')
+  // Ensure session is fresh
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession()
+  if (sessionError || !session) throw new Error('Not authenticated. Please sign in again.')
   
   const filePath = `${userId}/avatar.jpg`
   
@@ -352,21 +350,18 @@ export async function uploadAvatar(userId, file) {
   const { data, error } = await supabase.storage.from('avatars').upload(filePath, file, { 
     upsert: true, 
     contentType: 'image/jpeg',
-    cacheControl: '3600'
   })
   if (error) {
-    // If bucket doesn't exist, try creating it
-    if (error.message.includes('not found') || error.message.includes('Bucket')) {
-      throw new Error('Storage bucket "avatars" not found. Create it in Supabase dashboard → Storage → New bucket → "avatars" → Public')
-    }
     throw new Error('Upload failed: ' + error.message)
   }
   
   const { data: urlData } = supabase.storage.from('avatars').getPublicUrl(filePath)
   if (!urlData?.publicUrl) throw new Error('Could not get public URL')
   
-  await updateProfile(userId, { avatar_url: urlData.publicUrl })
-  return urlData.publicUrl
+  // Add cache buster to force refresh
+  const url = urlData.publicUrl + '?t=' + Date.now()
+  await updateProfile(userId, { avatar_url: url })
+  return url
 }
 
 // ---------- Helpers ----------
