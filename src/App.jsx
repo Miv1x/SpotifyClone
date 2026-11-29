@@ -148,6 +148,9 @@ function AppContent() {
   const [authName, setAuthName] = useState('')
   const [authLoading, setAuthLoading] = useState(false)
   const [authError, setAuthError] = useState('')
+  const [showResetPassword, setShowResetPassword] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [editingProfile, setEditingProfile] = useState(false)
   const profileFileRef = useRef(null)
 
@@ -373,7 +376,8 @@ function AppContent() {
                   safeSetItem('account', JSON.stringify({ user: session.user, session, profile }))
                   if (profile) saveProfile({ name: profile.display_name || profile.username, photo: profile.avatar_url })
                   if (type === 'recovery') {
-                    flash('Password reset successful. You can now set a new password.')
+                    setShowResetPassword(true)
+                    flash('Enter your new password')
                   } else {
                     flash('Email confirmed! Welcome ' + (profile?.display_name || profile?.username))
                   }
@@ -1786,6 +1790,44 @@ function AppContent() {
               {authMode === 'login' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
             </button>
             <div className="auth-hint">Your account syncs across devices.</div>
+          </div>
+        </div>
+      )}
+
+      {showResetPassword && (
+        <div className="auth-overlay fade-in">
+          <div className="auth-card">
+            <div className="auth-header">
+              <h2>Set New Password</h2>
+              <button className="icon-btn" onClick={() => setShowResetPassword(false)}><X size={20} /></button>
+            </div>
+            {authError && <div className="auth-error">{authError}</div>}
+            <input className="auth-input" placeholder="New password (min 8 chars)" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} />
+            <input className="auth-input" placeholder="Confirm new password" type="password" value={confirmNewPassword} onChange={e => setConfirmNewPassword(e.target.value)} />
+            <button className="btn-primary" onClick={async () => {
+              if (newPassword.length < 8) { setAuthError('Password must be at least 8 characters'); return }
+              if (!/[A-Z]/.test(newPassword)) { setAuthError('Needs uppercase letter'); return }
+              if (!/[a-z]/.test(newPassword)) { setAuthError('Needs lowercase letter'); return }
+              if (!/[0-9]/.test(newPassword)) { setAuthError('Needs a number'); return }
+              if (newPassword !== confirmNewPassword) { setAuthError('Passwords do not match'); return }
+              setAuthLoading(true); setAuthError('')
+              try {
+                const supabase = await import('./supabase.js')
+                const client = supabase.getSupabase()
+                if (client) {
+                  const { error } = await client.auth.updateUser({ password: newPassword })
+                  if (error) throw error
+                  flash('Password updated successfully!')
+                  setShowResetPassword(false)
+                  setNewPassword('')
+                  setConfirmNewPassword('')
+                }
+              } catch (e) {
+                setAuthError(e?.message || 'Failed to update password')
+              } finally { setAuthLoading(false) }
+            }} disabled={authLoading} style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}>
+              {authLoading ? <span className="spinner" /> : 'Update Password'}
+            </button>
           </div>
         </div>
       )}
