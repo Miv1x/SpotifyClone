@@ -507,6 +507,8 @@ body {
 .track-row { backdrop-filter: blur(4px); }
 
 /* ---------- Profile ---------- */
+.profile-header { display: flex; align-items: center; gap: 20px; margin-bottom: 16px; }
+.profile-info-large { flex: 1; min-width: 0; }
 .profile-card { display: flex; align-items: center; gap: 16px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; margin-bottom: 8px; backdrop-filter: blur(8px); }
 .avatar { border-radius: 50%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; overflow: hidden; cursor: pointer; flex-shrink: 0; box-shadow: 0 4px 14px var(--accent-glow); transition: transform 0.2s var(--ease-bounce); }
 .avatar:hover { transform: scale(1.05); }

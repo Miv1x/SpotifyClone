@@ -4,6 +4,10 @@ import { THEMES, ACCENTS, FONTS, FONT_SIZES } from './themes.js'
 import { JamSync } from './jamSync.js'
 import { APP_VERSION, getAppVersion, checkForUpdate, downloadAndInstall, clearUpdateCache, getUpdateHistory } from './updateService.js'
 import { idbSet, idbGet, idbRemove, safeSetItem, safeGetItem } from './storage.js'
+import { usePlayer } from './hooks/usePlayer.js'
+import { useLibrary } from './hooks/useLibrary.js'
+import { useSettings } from './hooks/useSettings.js'
+import { useJam } from './hooks/useJam.js'
 
 // ---------- Error Boundary ----------
 class ErrorBoundary extends React.Component {
@@ -1012,9 +1016,10 @@ function AppContent() {
         <Avatar profile={profile} size={36} onClick={() => setView('settings')} />
       </div>
       <div className="hero-chips" style={{ marginBottom: 16 }}>
-        <span className="chip" onClick={scanLocal}><Scan size={14} /> Scan device</span>
+        <span className="chip" onClick={() => setView('search')}><Search size={14} /> Search</span>
+        <span className="chip" onClick={() => setView('library')}><Library size={14} /> Library</span>
+        <span className="chip" onClick={scanLocal}><Scan size={14} /> Scan</span>
         <span className="chip" onClick={() => fileInputRef.current?.click()}><Upload size={14} /> Add files</span>
-        <span className="chip" onClick={() => setJamMode('create')}><Radio size={14} /> Start Jam</span>
       </div>
       <h2 className="section-title"><Sparkles size={18} /> Quick picks</h2>
       <div className="track-grid">
@@ -1492,7 +1497,81 @@ function AppContent() {
     </div>
   )
 
-  const views = { home: renderHome, search: renderSearch, library: renderLibrary, jam: renderJam, settings: renderSettings }
+  const renderFriends = () => (
+    <div className="view fade-in">
+      <h1 className="page-title">Friends</h1>
+      <div className="search-bar">
+        <Search size={18} />
+        <input placeholder="Search by username or ID…" value={query} onChange={e => setQuery(e.target.value)} />
+      </div>
+      <div className="info-card">
+        <Users size={20} />
+        <div>
+          <div className="ic-title">Friends coming soon</div>
+          <div className="ic-sub">Connect with Supabase to add friends, send requests, and see listening stats.</div>
+        </div>
+      </div>
+      <div className="settings-group" style={{ marginTop: 16 }}>
+        <div className="settings-title">Account</div>
+        {account ? (
+          <div className="settings-row static">
+            <User size={20} /><div className="sr-text"><div className="sr-title">{account.name || account.email}</div><div className="sr-sub">Logged in</div></div>
+            <button className="btn-small" onClick={doLogout}>Log out</button>
+          </div>
+        ) : (
+          <button className="settings-row" onClick={() => { setShowAuth(true); setAuthMode('login') }}>
+            <User size={20} /><div className="sr-text"><div className="sr-title">Sign in / Create account</div><div className="sr-sub">Connect to Supabase for friends & sync</div></div><ChevronRight size={18} />
+          </button>
+        )}
+        <div className="settings-row static">
+          <Cloud size={20} /><div className="sr-text"><div className="sr-title">Server URL</div><div className="sr-sub">Supabase project URL</div></div>
+          <input value={safeGetItem('apiUrl', '')} onChange={e => safeSetItem('apiUrl', e.target.value)}
+            placeholder="https://xxx.supabase.co" style={{ background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px', width: 180, fontSize: 12 }} />
+        </div>
+      </div>
+    </div>
+  )
+
+  const renderProfile = () => (
+    <div className="view fade-in">
+      <div className="profile-header">
+        <Avatar profile={profile} size={80} onClick={() => profileFileRef.current?.click()} />
+        <div className="profile-info-large">
+          <h1 className="page-title" style={{ marginBottom: 4 }}>{profile.name}</h1>
+          <div className="profile-bio">{profile.bio || 'No bio yet'}</div>
+          <button className="btn-small" onClick={() => setEditingProfile(true)} style={{ marginTop: 8 }}>Edit profile</button>
+        </div>
+      </div>
+      {editingProfile && (
+        <div className="settings-group" style={{ marginTop: 16 }}>
+          <input className="profile-input" value={profile.name} onChange={e => saveProfile({ name: e.target.value })} placeholder="Your name" />
+          <input className="profile-input" value={profile.bio} onChange={e => saveProfile({ bio: e.target.value })} placeholder="Bio (optional)" />
+          <button className="btn-small" onClick={() => setEditingProfile(false)}>Done</button>
+        </div>
+      )}
+      <input ref={profileFileRef} type="file" accept="image/*" hidden onChange={onPhotoPicked} />
+      <div className="settings-group" style={{ marginTop: 16 }}>
+        <div className="settings-title">Stats</div>
+        <div className="settings-row static">
+          <Music size={20} /><div className="sr-text"><div className="sr-title">Songs in library</div><div className="sr-sub">{tracks.length}</div></div>
+        </div>
+        <div className="settings-row static">
+          <Heart size={20} /><div className="sr-text"><div className="sr-title">Liked songs</div><div className="sr-sub">{liked.size}</div></div>
+        </div>
+        <div className="settings-row static">
+          <Download size={20} /><div className="sr-text"><div className="sr-title">Offline downloads</div><div className="sr-sub">{offlineSongs.length}</div></div>
+        </div>
+      </div>
+      <div className="settings-group">
+        <div className="settings-title">Settings</div>
+        <button className="settings-row" onClick={() => setView('settings')}>
+          <Settings size={20} /><div className="sr-text"><div className="sr-title">Open full settings</div><div className="sr-sub">Themes, audio, updates, etc.</div></div><ChevronRight size={18} />
+        </button>
+      </div>
+    </div>
+  )
+
+  const views = { home: renderHome, search: renderSearch, library: renderLibrary, friends: renderFriends, jam: renderJam, profile: renderProfile, settings: renderSettings }
 
   return (
     <div className="app" style={{ fontFamily: 'var(--font-family)', fontSize: 'var(--font-size-base)' }}>
@@ -1564,10 +1643,9 @@ function AppContent() {
       <nav className={`bottom-nav ${navVisible ? 'visible' : 'hidden'} style-${navStyle} size-${navSize}`}>
         {[
           { id: 'home', icon: Home, label: 'Home' },
-          { id: 'search', icon: Search, label: 'Search' },
-          { id: 'library', icon: Library, label: 'Library' },
+          { id: 'friends', icon: Users, label: 'Friends' },
           { id: 'jam', icon: Radio, label: 'Jam' },
-          { id: 'settings', icon: Settings, label: 'Settings' },
+          { id: 'profile', icon: User, label: 'Profile' },
         ].map(({ id, icon: Icon, label }) => (
           <button key={id} className={`nav-item ${view === id ? 'active' : ''}`} onClick={() => { setView(id); resetNavTimer() }}>
             <Icon size={22} /><span>{label}</span>
